@@ -298,12 +298,38 @@ GlassLighting sampleGlassLight(vec3 source, float daylightSource, vec2 pixel,
   vec3 transmittedG=refract(-L,N,1.0/uGlass.x);
   vec3 transmittedB=refract(-L,N,1.0/(uGlass.x+uOptics.y));
   vec3 refracted=vec3(environment(transmittedR).r,environment(transmittedG).g,environment(transmittedB).b);
+  vec2 tangent=vec2(-surfaceNormal.y,surfaceNormal.x);
+  float facing=.11+.89*max(dot(N.xy,normalize(delta.xy+vec2(.001))),0.0);
+  float light=attenuation*uEnergy.y*facing;
+  float alongEdge=dot(delta.xy,tangent);
+  float spectralFocus=exp(-pow(alongEdge/(uEnergy.z*1.8),2.0));
+  float rim=exp(-depth/max(1.5,thickness*.07));
+  float whiteCore=pow(attenuation,4.2)*spectralFocus*exp(-depth/max(2.0,thickness*.14));
+  vec3 tint=mix(vec3(.48,.70,1.0),uTint,.22);
+  vec3 absorption=exp(-vec3(.09,.06,.035)*thickness*.12);
+  float frontSpread=attenuation*(.20+.80*max(dot(N,L),0.0));
+  result.face=refracted*frontSpread*(.12+.18*(1.0-bevel))*absorption;
+  result.face+=mix(vec3(.32,.53,.78),uTint,.25)*attenuation*exp(-opticalDepth/(thickness*3.3))*.20;
+  result.face+=mix(vec3(.23,.36,.54),uTint,.45)*light*exp(-opticalDepth/(thickness*4.8))*.14;
+  result.face+=vec3(.63,.76,.92)*attenuation*(1.0-bevel)*.035;
+  result.edge=light*(vec3(.93,.96,1.0)*specular*rim+tint*shoulder*.18);
+  result.edge+=vec3(.92,.98,1.0)*whiteCore*.31;
+  result.edge+=light*tint*edge*uOptics.w*.08;
+  result.attenuation=attenuation;
+  result.specular=specular;
+  // Beyond the optical shoulder the Gaussian bands are below framebuffer
+  // precision, including when two sources merge. Keep face transmission.
+  if(depth>=3.0*thickness) {
+    result.caustic=vec3(0.0);
+    result.bandDistance=vec3(32.0);
+    result.bandEnergy=0.0;
+    return result;
+  }
   vec3 referenceL=normalize(mix(vec3(source.xy-uRect.xy-halfSize,
     max(uEnergy.z-mix(.6,uCrownHeight,volume),1.0)),sunL,daylightSource));
   vec3 referenceR=refract(-referenceL,N,1.0/(uGlass.x-uOptics.y));
   vec3 referenceG=refract(-referenceL,N,1.0/uGlass.x);
   vec3 referenceB=refract(-referenceL,N,1.0/(uGlass.x+uOptics.y));
-  vec2 tangent=vec2(-surfaceNormal.y,surfaceNormal.x);
   float shear=dot(transmittedG-referenceG,vec3(surfaceNormal,0));
   float bend=.42*shear/sqrt(.64+shear*shear);
   float focus=depth/thickness+bend;
@@ -323,30 +349,12 @@ GlassLighting sampleGlassLight(vec3 source, float daylightSource, vec2 pixel,
   vec3 channelOverlap=caustic*(reflectionWidth/bandWidth);
   float polishedCore=pow(channelOverlap.r*channelOverlap.g*channelOverlap.b,1.5)
     *(1.0-separation)*(1.0-separation);
-  float facing=.11+.89*max(dot(N.xy,normalize(delta.xy+vec2(.001))),0.0);
-  float light=attenuation*uEnergy.y*facing;
-  float alongEdge=dot(delta.xy,tangent);
-  float spectralFocus=exp(-pow(alongEdge/(uEnergy.z*1.8),2.0));
-  float rim=exp(-depth/max(1.5,thickness*.07));
-  float whiteCore=pow(attenuation,4.2)*spectralFocus*exp(-depth/max(2.0,thickness*.14));
-  vec3 tint=mix(vec3(.48,.70,1.0),uTint,.22);
-  vec3 absorption=exp(-vec3(.09,.06,.035)*thickness*.12);
-  float frontSpread=attenuation*(.20+.80*max(dot(N,L),0.0));
-  result.face=refracted*frontSpread*(.12+.18*(1.0-bevel))*absorption;
-  result.face+=mix(vec3(.32,.53,.78),uTint,.25)*attenuation*exp(-opticalDepth/(thickness*3.3))*.20;
-  result.face+=mix(vec3(.23,.36,.54),uTint,.45)*light*exp(-opticalDepth/(thickness*4.8))*.14;
-  result.face+=vec3(.63,.76,.92)*attenuation*(1.0-bevel)*.035;
-  result.edge=light*(vec3(.93,.96,1.0)*specular*rim+tint*shoulder*.18);
   float spectralReach=exp(-opticalDepth/(thickness*1.55));
   result.edge+=light*caustic*spectralReach*spectralFocus*uOptics.z*.92;
   result.edge+=vec3(1.0)*light*polishedCore*spectralReach*spectralFocus*uOptics.z*.55;
-  result.edge+=vec3(.92,.98,1.0)*whiteCore*.31;
-  result.edge+=light*tint*edge*uOptics.w*.08;
   result.caustic=caustic;
   result.bandDistance=bandDistance;
   result.bandEnergy=light*spectralReach*spectralFocus*uOptics.z*.92*(bandWidth/reflectionWidth);
-  result.attenuation=attenuation;
-  result.specular=specular;
   return result;
 }
 vec3 joinedReflection(vec3 a, vec3 b) {

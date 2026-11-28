@@ -10,11 +10,13 @@ import { switchRect } from "./glass-switch-motion";
 import { createDaylightCaustics, DAYLIGHT_GLASS, daylightPlanes } from "./daylight-glass";
 import { createDaylightParallax, DAYLIGHT_LABEL_SELECTOR, isDaylightStaticVisual } from "./daylight-parallax";
 
-type ViewportRect = { left: number; top: number; width: number; height: number };
-type GlassRect = ViewportRect & { right: number; bottom: number };
+type GlassRect = { left: number; top: number; width: number; height: number; right: number; bottom: number };
+type ViewportRect = Omit<GlassRect, "right" | "bottom"> & { offsetTop: number };
 type Measurement = { element: HTMLElement; rect: GlassRect; radius: number; tint: number[]; crownHeight: number; reference: boolean };
 const GLASS_SURFACE_SELECTOR = ".glass-card, .calendar-strip, .demo-notice, .heatmap button, [data-glass-selection], .glass-switch-thumb";
 const LIFTABLE_SURFACE_SELECTOR = ".glass-card, .calendar-strip, .demo-notice";
+const GEOMETRY_TRANSITIONS = new Set(["transform", "scale", "translate", "rotate"]);
+const GEOMETRY_ANIMATIONS = new Set(["surface-in", "equity-layout-arrive"]);
 const DEFAULT_TINT = [.31,.77,.87];
 // Keep the overscanned backing store below a conservative Safari allocation
 // budget as well as the GPU's per-axis limits. These are physical pixels.
@@ -59,7 +61,10 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     let vao: WebGLVertexArrayObject | null = null;
     let shaders: WebGLShader[] = [];
     let frame = 0;
+    let paintRequested = true;
+    let pointerFrameRequested = false;
     let underlightTimer: ReturnType<typeof setTimeout> | undefined;
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
     let dirty = true;
     let lost = false;
     let cards: Measurement[] = [];
@@ -71,12 +76,13 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     let maxBufferWidth = 1;
     let maxBufferHeight = 1;
     let resolutionQuery: MediaQueryList | null = null;
-    let viewport: ViewportRect = { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    let viewport: ViewportRect = { left: 0, top: 0, width: innerWidth, height: innerHeight, offsetTop: 0 };
     let lastRender = 0;
     let slowFrames = 0;
-    let settleUntil = 0;
+    let viewportTimer: ReturnType<typeof setTimeout> | undefined;
     let resize: ResizeObserver | null = null;
     const observedSurfaces = new Set<Element>();
+    const movingGeometry = new Set<Animation>();
     const pointer = { x: -10000, y: -10000, presence: 0 };
     let heatSelection: HTMLElement | undefined;
     let heatSelectionStarted=0;
@@ -156,10 +162,10 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         top: rect.top,
         width: rect.width || document.documentElement.clientWidth,
         height: rect.height || document.documentElement.clientHeight,
+        offsetTop: top,
       };
     };
-    const viewportChanged = (next: ViewportRect) =>
-      Math.abs(next.left-viewport.left) > .05 || Math.abs(next.top-viewport.top) > .05 ||
+    const cropChanged = (next: ViewportRect) => next.offsetTop !== viewport.offsetTop ||
       Math.abs(next.width-viewport.width) > .05 || Math.abs(next.height-viewport.height) > .05;
     const measure = (nextViewport = readViewport()) => {
       viewport = nextViewport;
@@ -312,8 +318,9 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     const fitDrawingBuffer = (quality = 1) => {
       // Page zoom can enlarge the CSS viewport without reducing Safari's DPR.
       // Reduce only raster resolution; all optical lengths stay in CSS pixels.
+      let trialCap = dprCap;
       for (let attempt = 0; attempt < 3; attempt++) {
-        dpr = Math.min((devicePixelRatio || 1)*quality,dprCap,
+        dpr = Math.min((devicePixelRatio || 1)*quality,trialCap,
           maxBufferWidth/viewport.width,maxBufferHeight/viewport.height,
           Math.sqrt(BUFFER_PIXEL_BUDGET/(viewport.width*viewport.height)));
         const width = Math.max(1,Math.floor(viewport.width*dpr));
@@ -324,9 +331,13 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         }
         // The requested attributes can survive a failed allocation. Hide the
         // CSS fallback only after the actual WebGL buffer matches the request.
-        if (gl.drawingBufferWidth === width && gl.drawingBufferHeight === height) return { width, height };
+        if (gl.drawingBufferWidth === width && gl.drawingBufferHeight === height) {
+          dprCap = trialCap;
+          return { width, height };
+        }
         if (gl.isContextLost()) break;
-        dprCap = dpr*.5;
+        // A temporary refusal must not lower the quality of later allocations.
+        trialCap = dpr*.5;
       }
       delete root.dataset.iceGlass;
       if (sidebar) delete sidebar.dataset.iceGlass;
@@ -336,8 +347,18 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     const draw = (time: number) => {
       frame = 0;
       if (lost || !program || document.hidden || sidebarMoving) return;
+      for (const animation of movingGeometry) {
+        if (!animation.pending && animation.playState !== "running") movingGeometry.delete(animation);
+      }
       const nextViewport = readViewport();
-      if (dirty || viewportChanged(nextViewport)) measure(nextViewport);
+      if (dirty || movingGeometry.size || cropChanged(nextViewport)) measure(nextViewport);
+      else {
+        viewport = nextViewport;
+        if (!paintRequested) return;
+      }
+      paintRequested = false;
+      const pointerFrame = pointerFrameRequested;
+      pointerFrameRequested = false;
       const viewWidth = viewport.width, viewHeight = viewport.height;
       const lightMode = document.documentElement.dataset.theme === "light";
       // Daylight caustics extend beyond every silhouette. A modest shared raster
@@ -347,7 +368,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       const referenceQuality=softwareRenderer ? Math.min(.58,.9/(devicePixelRatio || 1))
         : Math.min(.86,1.15/(devicePixelRatio || 1));
       const quality=referenceVisible ? referenceQuality : lightMode ? .82
-        : softwareRenderer ? Math.min(.73,.67/(devicePixelRatio || 1)) : 1;
+        : softwareRenderer ? Math.min(.68,.48/(devicePixelRatio || 1)) : 1;
       const buffer = fitDrawingBuffer(quality);
       if (!buffer) return;
       const { width, height } = buffer;
@@ -415,7 +436,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
           || element.closest('.lab-cost-toggle')?.querySelector<HTMLInputElement>('input')?.checked);
         const baseRect = coating?.travel && !reduced.matches
           ? switchRect(measuredRect,coating.travel,(coating.exiting ?? time)-coating.started) : measuredRect;
-        const liftable = element.matches(LIFTABLE_SURFACE_SELECTOR);
+        const liftable = reference;
         const hovered=lightMode && liftable && pointer.presence>0 && pointerX>=baseRect.left && pointerX<=baseRect.right && pointerY>=baseRect.top && pointerY<=baseRect.bottom;
         const liftTarget=hovered && !reduced.matches ? 1 : 0;
         const lift=advanceLift(element,liftTarget,time,referenceGlass);
@@ -429,9 +450,9 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         // lives on the card's label plane. Project its centre around the same
         // card origin and let the shader scale its soap volume by that exact
         // amount, so the control cannot remain pinned to the dashboard base.
-        const labelLayer=!liftable ? element.closest<HTMLElement>(DAYLIGHT_LABEL_SELECTOR) : null;
+        const labelLayer=lightMode && !liftable ? element.closest<HTMLElement>(DAYLIGHT_LABEL_SELECTOR) : null;
         const hostElement=labelLayer?.closest<HTMLElement>(LIFTABLE_SURFACE_SELECTOR)
-          ?? (!isDaylightStaticVisual(element) ? element.closest<HTMLElement>(LIFTABLE_SURFACE_SELECTOR) : null);
+          ?? (lightMode && !liftable && !isDaylightStaticVisual(element) ? element.closest<HTMLElement>(LIFTABLE_SURFACE_SELECTOR) : null);
         const host=hostElement ? surfaces.get(hostElement) : undefined;
         if(lightMode && host?.reference) {
           const hostLift=lifts.get(host.element)?.value ?? 0;
@@ -520,29 +541,73 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       if (root.dataset.iceGlass !== "ready") root.dataset.iceGlass = "ready";
       canvas.dataset.pointer = `${pointer.x},${pointer.y}`;
       // Adapt resolution only under sustained activity, never interpolate position.
-      const settling = time < settleUntil;
-      if (!settling && !underlightMoving && lastRender && time-lastRender < 120 && time-lastRender > 30) slowFrames++;
+      if ((pointerFrame || !underlightMoving) && lastRender && time-lastRender < 180 && time-lastRender > 32) slowFrames++;
       else slowFrames = Math.max(0,slowFrames-1);
       lastRender = time;
-      if (slowFrames > 15 && dprCap > 1) { dprCap = 1; slowFrames = 0; }
-      // A browser zoom can move a card for several frames while responsive CSS
-      // and font metrics settle. ResizeObserver sees size changes, not every
-      // positional shift caused by siblings, so remeasure briefly after zoom.
-      if (settling || coatingMoving || liftMoving) { if (settling) dirty = true; schedule(); }
-      // Keep the slow under-glass motion while giving a software renderer time
-      // to present each frame. Input still bypasses this idle timer.
-      else if (underlightMoving) underlightTimer = setTimeout(schedule, softwareRenderer ? 92 : 16);
+      if (!softwareRenderer && slowFrames >= 8 && dprCap > 1) {
+        dprCap = Math.max(1, dpr * .8);
+        slowFrames = 0;
+      }
+      if (movingGeometry.size || coatingMoving || liftMoving) schedule();
+      // The underside evolves over several seconds. Give scrolling and
+      // compositing time between its autonomous updates, especially on CPU.
+      else if (underlightMoving && scrollTimer === undefined) underlightTimer = setTimeout(schedule, softwareRenderer ? 180 : 64);
     };
-    const schedule = () => {
-      if (underlightTimer !== undefined) { clearTimeout(underlightTimer); underlightTimer = undefined; }
+    const queueFrame = () => {
       if (!frame && !lost && !document.hidden && !sidebarMoving) frame = requestAnimationFrame(draw);
     };
-    const invalidate = () => { dirty = true; schedule(); };
-    const settleLayout = () => { settleUntil = performance.now()+700; invalidate(); };
-    const sidebarMotionStart = () => {
-      sidebarMoving = true;
+    const stopIdleLight = () => {
       clearTimeout(underlightTimer);
       underlightTimer = undefined;
+    };
+    const schedule = () => {
+      stopIdleLight();
+      paintRequested = true;
+      queueFrame();
+    };
+    const invalidate = () => { dirty = true; schedule(); };
+    const viewportResized = () => {
+      invalidate();
+      // Catch responsive position changes after browser zoom settles.
+      clearTimeout(viewportTimer);
+      viewportTimer = setTimeout(invalidate, 180);
+    };
+    const scroll = (event: Event) => {
+      // Document scrolling moves the cards and their canvas together.
+      // An independent scroll container can move a card within that canvas.
+      if (event.target instanceof Element && root.contains(event.target)) {
+        invalidate();
+        return;
+      }
+      // The overscanned frame can scroll at the compositor's cadence. Repaint
+      // at crop boundaries and refresh viewport-relative lighting when it stops.
+      stopIdleLight();
+      queueFrame();
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        scrollTimer = undefined;
+        schedule();
+      }, 90);
+    };
+    const geometryMotion = (event: TransitionEvent | AnimationEvent) => {
+      const target = event.target;
+      const transition = "propertyName" in event;
+      const name = transition ? event.propertyName : event.animationName;
+      if (!(target instanceof Element) || event.pseudoElement ||
+        !(transition ? GEOMETRY_TRANSITIONS : GEOMETRY_ANIMATIONS).has(name) ||
+        !(observedSurfaces.has(target) || target.querySelector(GLASS_SURFACE_SELECTOR))) return;
+      if (event.type === "transitionstart" || event.type === "animationstart") {
+        for (const animation of target.getAnimations()) {
+          if (("transitionProperty" in animation && animation.transitionProperty === name) ||
+            ("animationName" in animation && animation.animationName === name)) movingGeometry.add(animation);
+        }
+      }
+      invalidate();
+    };
+    const sidebarMotionStart = () => {
+      sidebarMoving = true;
+      clearTimeout(viewportTimer);
+      stopIdleLight();
       cancelAnimationFrame(frame);
       frame = 0;
     };
@@ -558,7 +623,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       resolutionQuery = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`);
       resolutionQuery.addEventListener("change",resolutionChanged);
     };
-    const resolutionChanged = () => { watchResolution(); settleLayout(); };
+    const resolutionChanged = () => { watchResolution(); viewportResized(); };
     const syncObservedSurfaces = () => {
       if (!resize) return;
       const current = new Set(root.querySelectorAll(GLASS_SURFACE_SELECTOR));
@@ -574,6 +639,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     const move: EventListener = (nativeEvent) => {
       const event = nativeEvent as PointerEvent;
       if (event.pointerType === "touch" || root.hidden || reduced.matches) return;
+      if (pointer.presence && pointer.x === event.clientX && pointer.y === event.clientY) return;
       pointer.x = event.clientX; pointer.y = event.clientY; pointer.presence = 1;
       const daylight=lightDaylight();
       if(daylight) {
@@ -586,23 +652,23 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         hoveredReference=next;
         hoveredHeatmap=overInteractiveHeat;
       }
+      pointerFrameRequested = true;
       schedule();
     };
     const lightDaylight=()=>document.documentElement.dataset.theme === "light"
       && (!!sidebarOutput || cards.some(card=>card.reference));
     const leave = (event: PointerEvent) => { if (!event.relatedTarget) { pointer.presence = 0; hoveredReference=undefined; hoveredHeatmap=false; schedule(); } };
-    const visibility = () => { if (document.hidden) { clearTimeout(underlightTimer); underlightTimer = undefined; cancelAnimationFrame(frame); frame = 0; } else invalidate(); };
+    const visibility = () => { if (document.hidden) { stopIdleLight(); cancelAnimationFrame(frame); frame = 0; } else invalidate(); };
     const contextLost = (event: Event) => {
-      event.preventDefault();lost=true;clearTimeout(underlightTimer);underlightTimer=undefined;cancelAnimationFrame(frame);frame=0;
+      event.preventDefault();lost=true;stopIdleLight();cancelAnimationFrame(frame);frame=0;
       // Release references while the context is lost. After restoration these
       // handles belong to the old generation and must not be deleted again.
       dispose();delete root.dataset.iceGlass;
     };
     const contextRestored = () => { dispose(); lost = false; initialize(); invalidate(); };
-    const themeChanged = () => { settleUntil=performance.now()+650; invalidate(); };
     initialize();
     watchResolution();
-    resize = new ResizeObserver(settleLayout);
+    resize = new ResizeObserver(invalidate);
     resize.observe(root);
     const sidebarResize = sidebar && new ResizeObserver(() => { sidebarDirty = true; schedule(); });
     if (sidebar && sidebarResize) sidebarResize.observe(sidebar);
@@ -610,41 +676,43 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     const mutation = new MutationObserver(records => {
       if(records.every(record=>record.target===canvas || definitions.contains(record.target) || parallax.ownsMutation(record)))return;
       syncObservedSurfaces();
-      // A coating changes material coverage, not layout. Reuse cached rectangles.
-      if (records.every(record => record.attributeName === "data-glass-selection")) invalidate();
-      else settleLayout();
+      invalidate();
     });
     mutation.observe(root,{ childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style", "data-glass-selection", "data-glass-underlight"] });
     window.addEventListener("pointermove",move,{passive:true});
     window.addEventListener("pointerrawupdate",move,{passive:true});
     window.addEventListener("pointerout",leave,{passive:true});
-    window.addEventListener("resize",settleLayout,{passive:true});
-    window.addEventListener("scroll",invalidate,{passive:true,capture:true});
-    window.visualViewport?.addEventListener("resize",settleLayout,{passive:true});
-    window.visualViewport?.addEventListener("scroll",invalidate,{passive:true});
-    root.addEventListener("transitionrun",settleLayout);
-    root.addEventListener("transitionend",invalidate);
-    root.addEventListener("glassswitchmotion",settleLayout);
+    window.addEventListener("resize",viewportResized,{passive:true});
+    window.addEventListener("scroll",scroll,{passive:true,capture:true});
+    window.visualViewport?.addEventListener("resize",viewportResized,{passive:true});
+    window.visualViewport?.addEventListener("scroll",scroll,{passive:true});
+    const transitionEvents = ["transitionstart", "transitionend", "transitioncancel"] as const;
+    const animationEvents = ["animationstart", "animationend", "animationcancel"] as const;
+    transitionEvents.forEach(type => root.addEventListener(type, geometryMotion));
+    animationEvents.forEach(type => root.addEventListener(type, geometryMotion));
+    root.addEventListener("glassswitchmotion",invalidate);
     sidebarShell?.addEventListener("sidebarmotionstart",sidebarMotionStart);
     sidebarShell?.addEventListener("sidebarmotionend",sidebarMotionEnd);
     document.addEventListener("visibilitychange",visibility);
-    window.addEventListener("bluespherix:theme",themeChanged);
+    window.addEventListener("bluespherix:theme",invalidate);
     reduced.addEventListener("change",schedule);
     canvas.addEventListener("webglcontextlost",contextLost);
     canvas.addEventListener("webglcontextrestored",contextRestored);
     invalidate();
     return () => {
-      clearTimeout(underlightTimer); cancelAnimationFrame(frame); resize?.disconnect(); sidebarResize?.disconnect(); mutation.disconnect();
+      clearTimeout(viewportTimer); clearTimeout(scrollTimer); stopIdleLight(); cancelAnimationFrame(frame); resize?.disconnect(); sidebarResize?.disconnect(); mutation.disconnect();
       resolutionQuery?.removeEventListener("change",resolutionChanged);
       window.removeEventListener("pointermove",move); window.removeEventListener("pointerrawupdate",move);
-      window.removeEventListener("pointerout",leave); window.removeEventListener("resize",settleLayout);
-      window.removeEventListener("scroll",invalidate,true); root.removeEventListener("transitionrun",settleLayout); root.removeEventListener("transitionend",invalidate);
-      root.removeEventListener("glassswitchmotion",settleLayout);
+      window.removeEventListener("pointerout",leave); window.removeEventListener("resize",viewportResized);
+      window.removeEventListener("scroll",scroll,true);
+      transitionEvents.forEach(type => root.removeEventListener(type, geometryMotion));
+      animationEvents.forEach(type => root.removeEventListener(type, geometryMotion));
+      root.removeEventListener("glassswitchmotion",invalidate);
       sidebarShell?.removeEventListener("sidebarmotionstart",sidebarMotionStart);
       sidebarShell?.removeEventListener("sidebarmotionend",sidebarMotionEnd);
-      window.visualViewport?.removeEventListener("resize",settleLayout); window.visualViewport?.removeEventListener("scroll",invalidate);
+      window.visualViewport?.removeEventListener("resize",viewportResized); window.visualViewport?.removeEventListener("scroll",scroll);
       document.removeEventListener("visibilitychange",visibility); reduced.removeEventListener("change",schedule);
-      window.removeEventListener("bluespherix:theme",themeChanged);
+      window.removeEventListener("bluespherix:theme",invalidate);
       canvas.removeEventListener("webglcontextlost",contextLost); canvas.removeEventListener("webglcontextrestored",contextRestored);
       delete root.dataset.iceGlass;dispose();
     };
