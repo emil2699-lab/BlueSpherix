@@ -2,10 +2,11 @@
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
-type Pose = { width: number; height: number; neck: number; sweep: number; room: number; button: number; bounce: number; reflection: number };
-const CLOSED: Pose = { width: 0, height: 0, neck: 0, sweep: 0, room: 0, button: 0, bounce: 0, reflection: .07 };
+type Pose = { width: number; height: number; neck: number; sweep: number; room: number; button: number; scaleX: number; scaleY: number; reflection: number };
+const CLOSED: Pose = { width: 0, height: 0, neck: 0, sweep: 0, room: 0, button: 0, scaleX: 1, scaleY: 1, reflection: .07 };
 const OPEN: Pose = { ...CLOSED, width: 1, height: 1, room: 1, button: 1, reflection: .93 };
-const duration = 510;
+const duration = 580;
+const foldEnd = .69;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 function ease(t: number, start: number, end: number) {
@@ -16,28 +17,29 @@ function pulse(t: number, start: number, peak: number, end: number) {
   return ease(t, start, peak) * (1 - ease(t, peak, end));
 }
 
-function poseAt(from: Pose, open: boolean, t: number): Pose {
+function poseAt(from: Pose, open: boolean, panelHeight: number, t: number): Pose {
   const to = open ? OPEN : CLOSED;
-  const stretch = open ? pulse(t, .37, .76, 1) : 0;
-  const curl = pulse(t, 0, .34, .70);
+  const curl = pulse(t, 0, .30, .62);
+  const stretch = open ? pulse(t, .55, .70, .84) : pulse(t, .59, .75, .87);
+  const recoil = pulse(t, .82, .90, 1);
+  const relax = ease(t, 0, .34);
   return {
-    width: mix(from.width, to.width, open ? ease(t, .03, .74) : ease(t, 0, .71)) + .036 * stretch,
-    height: mix(from.height, to.height, open ? ease(t, 0, .67) : ease(t, .07, .71)) + .014 * stretch,
-    neck: Math.min(.92, from.neck * (1 - ease(t, 0, .35)) + .85 * curl),
+    width: mix(from.width, to.width, open ? ease(t, .03, .63) : ease(t, 0, .62)),
+    height: mix(from.height, to.height, open ? ease(t, 0, .60) : ease(t, .06, .62)),
+    neck: Math.min(.92, from.neck * (1 - relax) + .85 * curl),
     sweep: mix(from.sweep, 0, ease(t, 0, .40)) + (open ? -.42 : 1) * curl,
-    room: mix(from.room, to.room, ease(t, .02, .82)),
-    button: mix(from.button, to.button, ease(t, 0, .65)),
-    bounce: from.bounce * (1 - ease(t, 0, .32)) + (open ? 0 : pulse(t, .67, .81, 1) * 5),
-    reflection: mix(from.reflection, to.reflection, ease(t, 0, 1)),
+    room: mix(from.room, to.room, ease(t, .018, .72)),
+    button: mix(from.button, to.button, ease(t, 0, .57)),
+    scaleX: mix(from.scaleX, 1, relax) + (open ? .07 : .18) * stretch - (open ? .014 : .035) * recoil,
+    scaleY: mix(from.scaleY, 1, relax) + (open ? 9 / panelHeight : .18) * stretch - (open ? 2 / panelHeight : .035) * recoil,
+    reflection: mix(from.reflection, to.reflection, ease(t, 0, foldEnd)),
   };
 }
 
 function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: number, button: number, light: boolean) {
-  const rebound = pose.bounce;
-  const width = mix(button, w, pose.width) + rebound;
-  const height = mix(button, h, pose.height) + rebound;
-  const inset = rebound / 2;
-  const topWidth = mix(width, button + rebound, pose.neck);
+  const width = mix(button, w, pose.width);
+  const height = mix(button, h, pose.height);
+  const topWidth = mix(width, button, pose.neck);
   const radius = Math.min(mix(18, 36, clamp(pose.width)), width * .42, height * .48);
   const lip = Math.min(topWidth * .42, radius);
   const drift = pose.sweep * Math.min(19, (height - button) * .18);
@@ -56,8 +58,6 @@ function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: numb
   outline.quadraticCurveTo(0, 0, lip, 0);
   outline.closePath();
 
-  ctx.save();
-  ctx.translate(-inset, -inset);
   const body = ctx.createLinearGradient(0, 0, width * .91, height * .44);
   body.addColorStop(0, light ? "rgba(230,252,252,.61)" : "rgba(17,31,43,.82)");
   body.addColorStop(.48, light ? "rgba(173,218,226,.16)" : "rgba(14,24,36,.55)");
@@ -89,7 +89,6 @@ function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: numb
   ctx.lineWidth = 1.2;
   ctx.strokeStyle = rim;
   ctx.stroke(outline);
-  ctx.restore();
 }
 
 function measureWorkspace(content: HTMLElement, header: HTMLElement, search: HTMLElement, actions: HTMLElement) {
@@ -118,6 +117,7 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
       return;
     }
     const content = shell.querySelector<HTMLElement>(".workspace > .content");
+    const panel = shell.querySelector<HTMLElement>(":scope > .sidebar");
     const header = shell.querySelector<HTMLElement>(".workspace > .topbar");
     const search = header?.querySelector<HTMLElement>(".command-search");
     const actions = header?.querySelector<HTMLElement>(".top-actions");
@@ -127,7 +127,7 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     // Keep this small animated overlay away from the shared WebGL queue.
     const ctx = canvas?.getContext("2d", { willReadFrequently: true });
-    if (!content?.animate || !header || !search || !actions || !canvas || !menu || !toggle || !ctx || reducedMotion.matches) {
+    if (!content?.animate || !panel || !header || !search || !actions || !canvas || !menu || !toggle || !ctx || reducedMotion.matches) {
       active.current?.stop();
       return;
     }
@@ -154,8 +154,8 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     const light = document.documentElement.dataset.theme === "light";
     const padding = parseFloat(style.getPropertyValue("--sidebar-motion-padding"));
     const dpr = Math.min(devicePixelRatio || 1, 1.25);
-    const paintWidth = Math.ceil(width * 1.04 + padding * 2);
-    const paintHeight = Math.ceil(height * 1.02 + padding * 2);
+    const paintWidth = Math.ceil(width + padding * 2);
+    const paintHeight = Math.ceil(height + padding * 2);
     canvas.style.width = `${paintWidth}px`;
     canvas.style.height = `${paintHeight}px`;
     canvas.width = Math.ceil(paintWidth * dpr);
@@ -164,7 +164,7 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
 
     const samples = Array.from({ length: 25 }, (_, i) => {
       const offset = i / 24;
-      const { room } = poseAt(from, open, offset);
+      const { room, scaleX, scaleY } = poseAt(from, open, height, offset);
       const contentScale = mix(closed.content.width, expanded.content.width, room) / base.content.width;
       const contentShift = mix(closed.content.left, expanded.content.left, room) - base.content.left + base.inset * (1 - contentScale);
       const headerLeft = mix(closed.header.left, expanded.header.left, room);
@@ -182,27 +182,26 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
         header: `translateX(${headerLeft - base.header.left}px) scaleX(${headerScale})`,
         search: controlTransform("search"),
         actions: controlTransform("actions"),
+        panel: `scale(${scaleX}, ${scaleY})`,
       };
     });
     const timing: KeyframeAnimationOptions = { duration, fill: "both" };
-    const animate = (element: HTMLElement, key: "content" | "header" | "search" | "actions") =>
+    const animate = (element: HTMLElement, key: "content" | "header" | "search" | "actions" | "panel") =>
       element.animate(samples.map((sample) => ({ offset: sample.offset, transform: sample[key] })), timing);
     const animation = animate(content, "content");
-    const animations = [animation, animate(header, "header")];
+    // The spring continues on the compositor after the glass fold finishes.
+    const animations = [animation, animate(header, "header"), animate(panel, "panel")];
     if (!compact) animations.push(animate(search, "search"), animate(actions, "actions"));
-    const start = document.timeline.currentTime;
-    if (start !== null) {
-      for (const track of animations) track.startTime = start;
-    }
     let frame = 0;
     const progress = () => clamp(Number(animation.currentTime ?? 0) / duration);
     const motion = {
-      readPose: () => poseAt(from, open, progress()),
+      readPose: () => poseAt(from, open, height, progress()),
       layout,
       stop() {
         if (active.current !== motion) return;
         active.current = null;
         cancelAnimationFrame(frame);
+        animation.onfinish = null;
         for (const track of animations) track.cancel();
         toggle.style.transform = "";
         delete shell.dataset.sidebarLayout;
@@ -216,6 +215,7 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
       },
     };
     active.current = motion;
+    animation.onfinish = motion.stop;
     window.addEventListener("resize", motion.stop);
     reducedMotion.addEventListener("change", motion.stop);
     document.addEventListener("visibilitychange", motion.stop);
@@ -226,12 +226,12 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
         motion.stop();
         return;
       }
-      const pose = poseAt(from, open, t);
+      const pose = poseAt(from, open, height, t);
       ctx.clearRect(-padding, -padding, paintWidth, paintHeight);
       paintFold(ctx, pose, width, height, button, light);
       const offset = 6 * clamp(pose.button);
-      toggle.style.transform = `translate(${offset}px, ${offset}px) scale(${1 + pose.bounce / button})`;
-      frame = requestAnimationFrame(draw);
+      toggle.style.transform = `translate(${offset}px, ${offset}px)`;
+      if (t < foldEnd) frame = requestAnimationFrame(draw);
     };
     draw();
   }, [open, compact, shellRef]);
