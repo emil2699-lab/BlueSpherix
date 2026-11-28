@@ -92,7 +92,7 @@ function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: numb
   ctx.restore();
 }
 
-function measureWorkspace(content: HTMLElement, header: HTMLElement, search: HTMLElement) {
+function measureWorkspace(content: HTMLElement, header: HTMLElement, search: HTMLElement, actions: HTMLElement) {
   const bounds = content.getBoundingClientRect();
   const { paddingLeft, paddingRight } = getComputedStyle(content);
   const inset = parseFloat(paddingLeft);
@@ -100,7 +100,8 @@ function measureWorkspace(content: HTMLElement, header: HTMLElement, search: HTM
     content: { left: bounds.left + inset, width: bounds.width - inset - parseFloat(paddingRight) },
     inset,
     header: header.getBoundingClientRect(),
-    searchLeft: search.getBoundingClientRect().left,
+    search: search.getBoundingClientRect(),
+    actions: actions.getBoundingClientRect(),
   };
 }
 
@@ -119,13 +120,14 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     const content = shell.querySelector<HTMLElement>(".workspace > .content");
     const header = shell.querySelector<HTMLElement>(".workspace > .topbar");
     const search = header?.querySelector<HTMLElement>(".command-search");
+    const actions = header?.querySelector<HTMLElement>(".top-actions");
     const canvas = shell.querySelector<HTMLCanvasElement>(".sidebar-motion-canvas");
     const menu = shell.querySelector<HTMLElement>(".sidebar-content");
     const toggle = shell.querySelector<HTMLButtonElement>(".sidebar-toggle");
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     // Keep this small animated overlay away from the shared WebGL queue.
     const ctx = canvas?.getContext("2d", { willReadFrequently: true });
-    if (!content?.animate || !header || !search || !canvas || !menu || !toggle || !ctx || reducedMotion.matches) {
+    if (!content?.animate || !header || !search || !actions || !canvas || !menu || !toggle || !ctx || reducedMotion.matches) {
       active.current?.stop();
       return;
     }
@@ -139,9 +141,9 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     // Read the real endpoints before paint, including centered max-width
     // content and its gutters. Keep the dashboard and its glass on one track.
     shell.dataset.sidebarLayout = "closed";
-    const closed = measureWorkspace(content, header, search);
+    const closed = measureWorkspace(content, header, search, actions);
     shell.dataset.sidebarLayout = "open";
-    const expanded = measureWorkspace(content, header, search);
+    const expanded = measureWorkspace(content, header, search, actions);
     if (!layout) shell.dataset.sidebarLayout = "closed";
     const base = layout ? expanded : closed;
 
@@ -167,25 +169,30 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
       const contentShift = mix(closed.content.left, expanded.content.left, room) - base.content.left + base.inset * (1 - contentScale);
       const headerLeft = mix(closed.header.left, expanded.header.left, room);
       const headerScale = mix(closed.header.width, expanded.header.width, room) / base.header.width;
-      const searchLeft = mix(closed.searchLeft, expanded.searchLeft, room);
-      const searchShift = (searchLeft - headerLeft) / headerScale - (base.searchLeft - base.header.left);
-      return { offset, contentShift, contentScale, headerShift: headerLeft - base.header.left, headerScale, searchShift };
+      // Match each control's own layout while its parent stretches.
+      const controlTransform = (key: "search" | "actions") => {
+        const left = mix(closed[key].left, expanded[key].left, room);
+        const width = mix(closed[key].width, expanded[key].width, room);
+        const shift = (left - headerLeft) / headerScale - (base[key].left - base.header.left);
+        return `translateX(${shift}px) scaleX(${width / (base[key].width * headerScale)})`;
+      };
+      return {
+        offset,
+        content: `translateX(${contentShift}px) scaleX(${contentScale})`,
+        header: `translateX(${headerLeft - base.header.left}px) scaleX(${headerScale})`,
+        search: controlTransform("search"),
+        actions: controlTransform("actions"),
+      };
     });
     const timing: KeyframeAnimationOptions = { duration, fill: "both" };
-    const animation = content.animate(samples.map(({ offset, contentShift, contentScale }) => ({
-      offset, transform: `translateX(${contentShift}px) scaleX(${contentScale})`,
-    })), timing);
-    const headerAnimation = header.animate(samples.map(({ offset, headerShift, headerScale }) => ({
-      offset, transform: `translateX(${headerShift}px) scaleX(${headerScale})`,
-    })), timing);
-    const searchAnimation = compact ? undefined : search.animate(samples.map(({ offset, searchShift }) => ({
-      offset, transform: `translateX(${searchShift}px)`,
-    })), timing);
+    const animate = (element: HTMLElement, key: "content" | "header" | "search" | "actions") =>
+      element.animate(samples.map((sample) => ({ offset: sample.offset, transform: sample[key] })), timing);
+    const animation = animate(content, "content");
+    const animations = [animation, animate(header, "header")];
+    if (!compact) animations.push(animate(search, "search"), animate(actions, "actions"));
     const start = document.timeline.currentTime;
     if (start !== null) {
-      animation.startTime = start;
-      headerAnimation.startTime = start;
-      if (searchAnimation) searchAnimation.startTime = start;
+      for (const track of animations) track.startTime = start;
     }
     let frame = 0;
     const progress = () => clamp(Number(animation.currentTime ?? 0) / duration);
@@ -196,9 +203,7 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
         if (active.current !== motion) return;
         active.current = null;
         cancelAnimationFrame(frame);
-        animation.cancel();
-        headerAnimation.cancel();
-        searchAnimation?.cancel();
+        for (const track of animations) track.cancel();
         toggle.style.transform = "";
         delete shell.dataset.sidebarLayout;
         delete shell.dataset.sidebarMotion;
