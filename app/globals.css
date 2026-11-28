@@ -113,7 +113,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .app-shell[data-sidebar-motion] .sidebar-glass-canvas { visibility: hidden; }
 .app-shell[data-sidebar-motion] .sidebar-motion-canvas { visibility: visible; }
 .app-shell[data-sidebar-motion] .sidebar-toggle { pointer-events: auto; }
-.app-shell[data-sidebar-motion] > .workspace { transform-origin: left top; }
+.app-shell[data-sidebar-motion] .workspace > :is(.topbar, .content) { transform-origin: left top; }
 .app-shell[data-sidebar-motion] .topbar {
   backdrop-filter: none;
   background: light-dark(rgb(237 244 243 / .94), rgb(7 10 15 / .9));

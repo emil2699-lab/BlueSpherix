@@ -25,7 +25,7 @@ function poseAt(from: Pose, open: boolean, t: number): Pose {
     height: mix(from.height, to.height, open ? ease(t, 0, .67) : ease(t, .07, .71)) + .014 * stretch,
     neck: Math.min(.92, from.neck * (1 - ease(t, 0, .35)) + .85 * curl),
     sweep: mix(from.sweep, 0, ease(t, 0, .40)) + (open ? -.42 : 1) * curl,
-    room: mix(from.room, to.room, ease(t, .02, .82)) + .016 * stretch,
+    room: mix(from.room, to.room, ease(t, .02, .82)),
     button: mix(from.button, to.button, ease(t, 0, .65)),
     bounce: from.bounce * (1 - ease(t, 0, .32)) + (open ? 0 : pulse(t, .67, .81, 1) * 5),
     reflection: mix(from.reflection, to.reflection, ease(t, 0, 1)),
@@ -92,9 +92,21 @@ function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: numb
   ctx.restore();
 }
 
+function measureWorkspace(content: HTMLElement, header: HTMLElement, search: HTMLElement) {
+  const bounds = content.getBoundingClientRect();
+  const { paddingLeft, paddingRight } = getComputedStyle(content);
+  const inset = parseFloat(paddingLeft);
+  return {
+    content: { left: bounds.left + inset, width: bounds.width - inset - parseFloat(paddingRight) },
+    inset,
+    header: header.getBoundingClientRect(),
+    searchLeft: search.getBoundingClientRect().left,
+  };
+}
+
 export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: boolean, compact: boolean) {
   const previous = useRef({ open, compact });
-  const active = useRef<{ pose: Pose; layout: boolean; stop: () => void } | null>(null);
+  const active = useRef<{ readPose: () => Pose; layout: boolean; stop: () => void } | null>(null);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -104,32 +116,39 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
       if (before.compact !== compact) active.current?.stop();
       return;
     }
-    const workspace = shell.querySelector<HTMLElement>(":scope > .workspace");
+    const content = shell.querySelector<HTMLElement>(".workspace > .content");
+    const header = shell.querySelector<HTMLElement>(".workspace > .topbar");
+    const search = header?.querySelector<HTMLElement>(".command-search");
     const canvas = shell.querySelector<HTMLCanvasElement>(".sidebar-motion-canvas");
-    const content = shell.querySelector<HTMLElement>(".sidebar-content");
+    const menu = shell.querySelector<HTMLElement>(".sidebar-content");
     const toggle = shell.querySelector<HTMLButtonElement>(".sidebar-toggle");
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     // Keep this small animated overlay away from the shared WebGL queue.
     const ctx = canvas?.getContext("2d", { willReadFrequently: true });
-    if (!workspace?.animate || !canvas || !content || !toggle || !ctx || reducedMotion.matches) {
+    if (!content?.animate || !header || !search || !canvas || !menu || !toggle || !ctx || reducedMotion.matches) {
       active.current?.stop();
       return;
     }
 
-    const from = active.current?.pose ?? (before.open ? OPEN : CLOSED);
+    const from = active.current?.readPose() ?? (before.open ? OPEN : CLOSED);
     const layout = active.current?.layout ?? before.open;
     active.current?.stop();
-    shell.dataset.sidebarLayout = layout ? "open" : "closed";
     shell.dataset.sidebarMotion = "";
     shell.dispatchEvent(new Event("sidebarmotionstart"));
 
+    // Read the real endpoints before paint, including centered max-width
+    // content and its gutters. Keep the dashboard and its glass on one track.
+    shell.dataset.sidebarLayout = "closed";
+    const closed = measureWorkspace(content, header, search);
+    shell.dataset.sidebarLayout = "open";
+    const expanded = measureWorkspace(content, header, search);
+    if (!layout) shell.dataset.sidebarLayout = "closed";
+    const base = layout ? expanded : closed;
+
     const button = toggle.offsetWidth + 2;
-    const width = content.offsetWidth + 2;
-    const height = content.offsetHeight + 2;
+    const width = menu.offsetWidth + 2;
+    const height = menu.offsetHeight + 2;
     const style = getComputedStyle(shell);
-    const travel = compact ? 18 : parseFloat(style.getPropertyValue("--sidebar-width"));
-    const viewportWidth = shell.clientWidth;
-    const base = layout ? 1 : 0;
     const light = document.documentElement.dataset.theme === "light";
     const padding = parseFloat(style.getPropertyValue("--sidebar-motion-padding"));
     const dpr = Math.min(devicePixelRatio || 1, 1.25);
@@ -141,38 +160,44 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     canvas.height = Math.ceil(paintHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, padding * dpr, padding * dpr);
 
-    // Keep the layout and the dashboard's last glass frame together. Sample
-    // the same motion for a compositor transform, with one reflow at handoff.
     const samples = Array.from({ length: 25 }, (_, i) => {
       const offset = i / 24;
       const { room } = poseAt(from, open, offset);
-      const shift = (room - base) * travel;
-      const scale = compact ? 1 : (viewportWidth - room * travel) / (viewportWidth - base * travel);
-      return { offset, room, shift, scale };
+      const contentScale = mix(closed.content.width, expanded.content.width, room) / base.content.width;
+      const contentShift = mix(closed.content.left, expanded.content.left, room) - base.content.left + base.inset * (1 - contentScale);
+      const headerLeft = mix(closed.header.left, expanded.header.left, room);
+      const headerScale = mix(closed.header.width, expanded.header.width, room) / base.header.width;
+      const searchLeft = mix(closed.searchLeft, expanded.searchLeft, room);
+      const searchShift = (searchLeft - headerLeft) / headerScale - (base.searchLeft - base.header.left);
+      return { offset, contentShift, contentScale, headerShift: headerLeft - base.header.left, headerScale, searchShift };
     });
     const timing: KeyframeAnimationOptions = { duration, fill: "both" };
-    const animation = workspace.animate(samples.map(({ offset, shift, scale }) => ({
-      offset, transform: `translateX(${shift}px) scaleX(${scale})`,
+    const animation = content.animate(samples.map(({ offset, contentShift, contentScale }) => ({
+      offset, transform: `translateX(${contentShift}px) scaleX(${contentScale})`,
     })), timing);
-    const search = compact ? null : workspace.querySelector<HTMLElement>(".topbar-start");
-    const searchInset = parseFloat(style.getPropertyValue("--sidebar-closed-header-space"));
-    const searchAnimation = search?.animate(samples.map(({ offset, room, scale }) => ({
-      offset, transform: `translateX(${(base - room) * searchInset / scale}px)`,
+    const headerAnimation = header.animate(samples.map(({ offset, headerShift, headerScale }) => ({
+      offset, transform: `translateX(${headerShift}px) scaleX(${headerScale})`,
+    })), timing);
+    const searchAnimation = compact ? undefined : search.animate(samples.map(({ offset, searchShift }) => ({
+      offset, transform: `translateX(${searchShift}px)`,
     })), timing);
     const start = document.timeline.currentTime;
     if (start !== null) {
       animation.startTime = start;
+      headerAnimation.startTime = start;
       if (searchAnimation) searchAnimation.startTime = start;
     }
     let frame = 0;
+    const progress = () => clamp(Number(animation.currentTime ?? 0) / duration);
     const motion = {
-      pose: from,
+      readPose: () => poseAt(from, open, progress()),
       layout,
       stop() {
         if (active.current !== motion) return;
         active.current = null;
         cancelAnimationFrame(frame);
         animation.cancel();
+        headerAnimation.cancel();
         searchAnimation?.cancel();
         toggle.style.transform = "";
         delete shell.dataset.sidebarLayout;
@@ -191,13 +216,12 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     document.addEventListener("visibilitychange", motion.stop);
 
     const draw = () => {
-      const t = clamp(Number(animation.currentTime ?? 0) / duration);
+      const t = progress();
       if (t >= 1) {
         motion.stop();
         return;
       }
       const pose = poseAt(from, open, t);
-      motion.pose = pose;
       ctx.clearRect(-padding, -padding, paintWidth, paintHeight);
       paintFold(ctx, pose, width, height, button, light);
       const offset = 6 * clamp(pose.button);
