@@ -26,7 +26,7 @@ for arch in arm64 x86_64; do
 done
 xcrun lipo -create "$work_dir/BlueSpherix-arm64" "$work_dir/BlueSpherix-x86_64" \
   -output "$bundle/Contents/MacOS/BlueSpherix"
-xcrun lipo -verify_arch arm64 x86_64 "$bundle/Contents/MacOS/BlueSpherix"
+xcrun lipo "$bundle/Contents/MacOS/BlueSpherix" -verify_arch arm64 x86_64
 codesign --force --sign - "$bundle"
 codesign --verify --strict --verbose=2 "$bundle"
 
