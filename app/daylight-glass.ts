@@ -1,6 +1,8 @@
+import { ICE_GLASS } from "./ice-glass-config";
+
 /** Shared daylight material: a shallow clear slab and one finite light source. */
 export const DAYLIGHT_GLASS = {
-  lift: 48,
+  lift: ICE_GLASS.daylightLift,
   perspective: 900,
   labelRatio: .4,
   thickness: 8,
