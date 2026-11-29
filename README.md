@@ -4,6 +4,14 @@ BlueSpherix is a modern trading intelligence workspace designed around clear per
 
 Public preview: `https://emil2699-lab.github.io/BlueSpherix/`
 
+## macOS
+
+Download `BlueSpherix-macOS.zip` from [GitHub Releases](https://github.com/emil2699-lab/BlueSpherix/releases), extract it and move `BlueSpherix.app` to Applications. The universal app supports Apple Silicon and Intel with macOS 14.5 or later. The download uses an ad hoc signature. macOS may ask you to allow the app on first launch in **System Settings → Privacy & Security**.
+
+The app bundles the same dashboard, including its themes and glass renderer, and uses the system WebKit engine. The bundled dashboard and demo work offline. Live feeds still need access to their sources. Theme, journal and MT5 snapshots are stored in the app's local profile, independently of the browser. For MT5, use the snapshot importer, the file picker, or the updated local connector described in [the MT5 guide](docs/mt5-connection.md).
+
+To build a universal archive from the source on a Mac with Xcode Command Line Tools and Node.js 24, run `npm ci` followed by `./macos/build.sh`. The archive appears at `dist/macos/BlueSpherix-macOS.zip`. Run `./macos/build.sh --test` to check the built app in WebKit before packaging.
+
 ## Development
 
 Requirements: Node.js 24 and npm 11 or compatible versions.

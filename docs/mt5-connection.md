@@ -28,11 +28,11 @@ py scripts/export-mt5-snapshot.py --account "Il mio conto" --serve --dashboard o
 
 Apri [la dashboard locale](http://127.0.0.1:8765/#mt5) e inserisci il codice. La preview e la dashboard locale hanno archivi separati nel browser.
 
-Da un Mac puoi usare lo stesso indirizzo se hai già accesso SSH al PC Windows. Avvia lì il connettore con `--dashboard out`, quindi apri un tunnel dal Mac con `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 utente@pc-windows` e lascia la sessione aperta. Puoi anche importare il JSON manualmente da un altro dispositivo.
+Da un Mac puoi usare il connettore se hai già accesso SSH al PC Windows. Apri un tunnel con `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 utente@pc-windows` e lascia la sessione aperta. Nell’app BlueSpherix per macOS, inserisci il codice del connettore in **Conti MT5**. Usa l’esportatore aggiornato, avviato su Windows con `--serve`. Per aprire la dashboard locale nel browser allo stesso indirizzo, aggiungi `--dashboard out`.
 
 ## Importazione e dati disponibili
 
-Per esportare un file singolo usa questo comando sul PC con MT5, poi carica il JSON tramite **Conti MT5** su qualsiasi browser supportato. La funzione **Segui file locale** è disponibile nei browser che offrono il selettore di file persistente.
+Per esportare un file singolo usa questo comando sul PC con MT5, poi carica il JSON tramite **Conti MT5**. La funzione **Segui file locale** è disponibile nell’app macOS e nei browser che offrono il selettore di file persistente.
 
 ```powershell
 py export-mt5-snapshot.py --account "Il mio conto" --output mt5.json

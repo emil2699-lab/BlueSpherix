@@ -15,6 +15,12 @@ const statementMonth = new Intl.DateTimeFormat("it-IT", { month: "long", year: "
 const money = (value: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "USD" }).format(value);
 const percent = (value: number) => `${value > 0 ? "+" : ""}${value.toLocaleString("it-IT", { maximumFractionDigits: 2 })}%`;
 
+function widgetPath(accountId: string) {
+  const path = `./widget/?conto=${encodeURIComponent(accountId)}`;
+  const publicBase = process.env.NEXT_PUBLIC_WIDGET_BASE_URL;
+  return publicBase ? new URL(path, publicBase).href : path;
+}
+
 export default function Portfolio({ onMt5 }: { onMt5: () => void }) {
   const [filter, setFilter] = useState("Tutti");
   const [selected, setSelected] = useState(accounts.map(account => account.id));
@@ -104,9 +110,9 @@ export default function Portfolio({ onMt5 }: { onMt5: () => void }) {
       </div>
     </article><article className="glass-card allocation-card"><p className="eyebrow">Distribuzione capitale</p><h2>Il peso di ogni strategia.</h2><div className="allocation-bar" aria-label="Allocazione per equity">{visible.map(a => <span key={a.id} style={{ width: `${a.equity / total * 100}%`, background: a.color }} />)}</div>{visible.map(a => <div className="allocation-row" key={a.id}><span><i style={{ background: a.color }} />{a.name}</span><strong>{(a.equity / total * 100).toFixed(1)}%</strong></div>)}<p className="allocation-note">Il peso è calcolato sull’equity dei conti filtrati. Capitale demo e reale sono separabili con i filtri.</p><div className="connection-note"><ShieldCheck size={22} /><div><strong>MT5 · In preparazione</strong><p>Il collegamento in sola lettura sarà disponibile nella prossima fase. Non servono credenziali per esplorare la demo.</p></div></div></article></section>
     <section className="account-grid" aria-label="Conti dimostrativi">{visible.map(a => <article className={`glass-card account-card ${a.returns[11] < 0 ? "negative-surface" : ""}`} key={a.id}><div className="section-head"><div className="account-identity"><span style={{ color: a.color }}>{a.name.split(" ").map(word => word[0]).join("")}</span><div><h2>{a.name}</h2><p>{a.strategy}</p></div></div><div className="account-watch"><span className="account-type">{a.type} simulato</span><button type="button" className="portfolio-export" aria-label={`Watchlist: ${a.name}`} aria-pressed={watch.favorites.includes(a.id)} onClick={() => toggleWatch(a.id)}><Star size={15} fill={watch.favorites.includes(a.id) ? "currentColor" : "none"} /></button></div></div><div className="account-equity"><strong data-sign={valueSign(a.equity)}>{money(a.equity)}</strong><span data-sign={valueSign(a.returns[11])}>{percent(a.returns[11])} nel mese</span></div><dl><div><dt>Drawdown massimo</dt><dd>{a.drawdown}%</dd></div><div><dt>Operazioni</dt><dd>{a.trades}</dd></div></dl><button className="text-action" aria-expanded={detail === a.id} onClick={() => setDetail(detail === a.id ? null : a.id)}>{detail === a.id ? "Chiudi dettagli" : "Dettagli del conto"}<ArrowUpRight size={15} /></button>{detail === a.id && <div className="account-details"><dl><div><dt>Balance</dt><dd data-sign={valueSign(a.balance)}>{money(a.balance)}</dd></div><div><dt>P&amp;L aperto</dt><dd data-sign={valueSign(a.equity - a.balance)}>{money(a.equity - a.balance)}</dd></div><div><dt>Piattaforma prevista</dt><dd>MetaTrader 5</dd></div></dl><p>Storico di posizioni chiuse · Base di calcolo dimostrativa</p><div className="performance-actions">
-        <a className="portfolio-export" href={`./widget/?conto=${a.id}`} target="_blank" rel="noreferrer">Profilo demo pubblico</a>
+        <a className="portfolio-export" href={widgetPath(a.id)} target="_blank" rel="noreferrer">Profilo demo pubblico</a>
         <button type="button" className="portfolio-export" onClick={() => {
-          const address = new URL(`./widget/?conto=${a.id}`, window.location.href).href;
+          const address = new URL(widgetPath(a.id), window.location.href).href;
           setEmbed(`<iframe src="${address}" title="BlueSpherix demo" width="400" height="360" loading="lazy"></iframe>`);
         }}>Codice widget</button></div></div>}</article>)}</section>
     {tradeFocus && <PortfolioTradeDialog event={tradeFocus} onChange={setTradeFocus} onClose={() => setTradeFocus(null)} />}

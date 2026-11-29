@@ -18,6 +18,7 @@ HOST = "127.0.0.1"
 PORT = 8765
 SNAPSHOT_PATH = "/api/mt5/snapshot"
 PREVIEW_ORIGIN = "https://emil2699-lab.github.io"
+DESKTOP_ORIGIN = "http://127.0.0.1:48765"
 MAX_SNAPSHOT = 12 * 1024 * 1024
 
 
@@ -141,7 +142,8 @@ def serve(mt5, args, pips):
     latest = LatestSnapshot()
     authority = f"{HOST}:{PORT}"
     local_origin = f"http://{authority}"
-    origins = {local_origin, PREVIEW_ORIGIN}
+    allowed_app_origins = {DESKTOP_ORIGIN, PREVIEW_ORIGIN}
+    origins = {local_origin} | allowed_app_origins
     dashboard = args.dashboard.resolve() if args.dashboard else None
 
     class Handler(SimpleHTTPRequestHandler):
@@ -189,7 +191,7 @@ def serve(mt5, args, pips):
                 origin = self.headers.get("Origin")
                 cross_site = self.headers.get("Sec-Fetch-Site") == "cross-site"
                 if (self.path != SNAPSHOT_PATH or not self.allowed_host()
-                        or (origin is not None and origin not in origins) or (cross_site and origin != PREVIEW_ORIGIN)):
+                        or (origin is not None and origin not in origins) or (cross_site and origin not in allowed_app_origins)):
                     return self.send_snapshot(403)
                 if not auth.isascii() or not compare_digest(auth, f"Bearer {token}"):
                     return self.send_snapshot(401)
