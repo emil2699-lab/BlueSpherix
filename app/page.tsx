@@ -347,7 +347,7 @@ export default function Home() {
             <span className={`risk-live-status ${riskUsed < 80 ? "calm" : riskUsed < 100 ? "warning" : "critical"}`}><i /> Ultima chiusura · {statementTime(DEMO_AS_OF)}</span>
           </section>
 
-          <div className="demo-notice today-notice"><ShieldCheck size={16} data-glass-label /><span data-glass-label><strong>Riepilogo dimostrativo.</strong> Trade chiusi da Notion, con gli orari del rendiconto. L’equity e i rendimenti percentuali partono da un capitale demo di 100.000 USD.</span></div>
+          <div className="demo-notice today-notice"><ShieldCheck size={16} data-glass-label /><span data-glass-label><strong>Riepilogo dimostrativo.</strong> Trade chiusi da Notion, con gli orari del rendiconto. L’equity e i rendimenti percentuali partono da un capitale demo di {ALPHA_ACCOUNT.openingBalance.toLocaleString("it-IT", { useGrouping: "always" })} USD.</span></div>
 
           <section className="hero-grid today-hero">
             <article className="equity-card glass-card">

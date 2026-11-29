@@ -28,7 +28,7 @@ npm run data:csv
 npm run data:check
 ```
 
-The generated file is `public/data/demo-operations.csv`. Dashboard, Analytics, Operations, and Portfolio use the same trade history. Timestamps retain the original statement time. Balance, equity, and percentage returns use a USD 100,000 demo opening balance. The public dataset includes only trade fields and excludes account numbers, broker tickets, and notes.
+The generated file is `public/data/demo-operations.csv`. Dashboard, Analytics, Operations, and Portfolio use the same trade history. Timestamps retain the original statement time. Balance, equity, and percentage returns use a USD 1,100 demo opening balance. The public dataset includes only trade fields and excludes account numbers, broker tickets, and notes.
 
 ## Current scope
 

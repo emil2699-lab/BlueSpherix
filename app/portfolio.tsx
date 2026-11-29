@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { ArrowUpRight, Download, ShieldCheck, Star } from "lucide-react";
 import { DEMO_ACCOUNTS } from "./demo-data";
-import { DEMO_AS_OF } from "./demo-ledger";
+import { DEMO_AS_OF, DEMO_OPENING_BALANCE } from "./demo-ledger";
 import { portfolioWatch } from "./portfolio-watch";
 import { valueSign } from "./value-sign";
 import PortfolioChart from "./portfolio-chart";
@@ -60,7 +60,7 @@ export default function Portfolio({ onMt5 }: { onMt5: () => void }) {
 
   return <div className="portfolio-view">
     <section className="welcome"><div><p className="date-line">Il tuo capitale, una visione unica</p><h1>Portafoglio.</h1><p>Confronta le strategie. Capisci dove nasce il rendimento.</p></div><button className="portfolio-export" onClick={download}><Download size={15} /> Esporta CSV</button></section>
-    <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Ambiente dimostrativo.</strong> Un conto demo con risultati storici da Notion. Saldo, equity e rendimenti sono calcolati sul capitale demo di 100.000 USD.</span><button type="button" className="portfolio-export" onClick={onMt5}>Conti collegati</button></div>
+    <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Ambiente dimostrativo.</strong> Un conto demo con risultati storici da Notion. Saldo, equity e rendimenti sono calcolati sul capitale demo di {DEMO_OPENING_BALANCE.toLocaleString("it-IT", { useGrouping: "always" })} USD.</span><button type="button" className="portfolio-export" onClick={onMt5}>Conti collegati</button></div>
     <div className="portfolio-toolbar"><div className="range-switch" aria-label="Filtra conti">{["Tutti", "Reale", "Demo", "Watchlist"].map(item => <button key={item} aria-pressed={filter === item} className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{item === "Reale" ? "Reali" : item}</button>)}</div><span>{visible.length} {visible.length === 1 ? "conto" : "conti"} · USD · {statementMonth}</span></div>
     <section className="glass-card portfolio-groups" aria-label="Gruppi di conti">
       <div className="market-fields"><label>Cerca conti demo<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label></div>

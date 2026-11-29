@@ -1,6 +1,6 @@
 import history from "./data/demo-closed-trades.json" with { type: "json" };
 
-export const DEMO_OPENING_BALANCE = 100000;
+export const DEMO_OPENING_BALANCE = 1100;
 export const DEMO_ACCOUNT_NAME = "Storico Notion";
 
 export type LedgerTrade = {
