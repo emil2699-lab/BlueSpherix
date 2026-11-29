@@ -2,10 +2,7 @@ name: Build BlueSpherix for macOS
 
 on:
   push:
-    branches: [first]
-    paths:
-      - 'macos/**'
-      - '.github/workflows/build-macos.yml'
+    tags: ['macos-*']
   workflow_dispatch:
 
 permissions:
@@ -32,3 +29,29 @@ jobs:
           name: BlueSpherix-macOS
           path: dist/macos/*
           if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'macos-')
+    needs: macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: BlueSpherix-macOS
+      - name: Publish the verified archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check BlueSpherix-macOS.zip.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "BlueSpherix per macOS ${GITHUB_REF_NAME#macos-}" --notes-file - \
+            BlueSpherix-macOS.zip BlueSpherix-macOS.zip.sha256 <<'NOTES'
+          App universale per Apple Silicon e Intel con macOS 14.5 o successivo.
+
+          Scarica `BlueSpherix-macOS.zip`, estrai `BlueSpherix.app` e spostala in **Applicazioni**.
+          La firma è ad hoc. Se macOS chiede conferma, apri **Impostazioni di Sistema → Privacy e sicurezza**.
+
+          La dashboard e la demo funzionano offline. Per i feed e il connettore MT5 serve accesso alle rispettive sorgenti.
+          NOTES
