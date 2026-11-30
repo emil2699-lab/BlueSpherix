@@ -1,4 +1,5 @@
 id,opened_at,closed_at,status,symbol,side,volume,entry,exit,current,gross_pnl_usd,commission_usd,swap_usd,net_pnl_usd,risk_usd,r_multiple,mfe_usd,mae_usd,setup,session,plan_aligned,note,fee_usd
+e4aa95aab9170a2e7859d707,2026-11-30 07:45:00,2026-11-30 08:34:39,Chiusa,XAUUSD,Long,0.05,3650.3,3655.36,,25.3,-0.22,0,25.08,,,,,,Asia,,,0
 91f64e62ef06c1cf7d171a08,2026-11-17 07:45:00,2026-11-17 10:52:44,Chiusa,XAUUSD,Short,0.08,3879.59,3873.82,,46.16,-0.36,0,45.8,,,,,,Asia,,,0
 c7cef2aaf60cac396dcdc163,2026-11-16 16:45:00,2026-11-16 17:45:00,Chiusa,XAUUSD,Short,0.09,3878.55,3866.74,,106.29,-0.4,0,105.89,,,,,,New York,,,0
 f3b2201a21aee056945b833c,2026-11-11 16:45:00,2026-11-11 17:45:00,Chiusa,XAUUSD,Short,0.26,4015.97,4005.63,,268.84,-1.18,0,267.66,,,,,,New York,,,0
