@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
 type Pose = { width: number; height: number; neck: number; sweep: number; room: number; button: number; scaleX: number; scaleY: number; reflection: number };
+type GlassSnapshot = { canvas: HTMLCanvasElement; left: number; top: number; width: number; height: number; light: boolean };
 const CLOSED: Pose = { width: 0, height: 0, neck: 0, sweep: 0, room: 0, button: 0, scaleX: 1, scaleY: 1, reflection: .07 };
 const OPEN: Pose = { ...CLOSED, width: 1, height: 1, room: 1, button: 1, reflection: .93 };
 const duration = 580;
@@ -36,7 +37,7 @@ function poseAt(from: Pose, open: boolean, panelHeight: number, t: number): Pose
   };
 }
 
-function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: number, button: number, light: boolean) {
+function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: number, button: number, light: boolean, snapshot?: GlassSnapshot) {
   const width = mix(button, w, pose.width);
   const height = mix(button, h, pose.height);
   const topWidth = mix(width, button, pose.neck);
@@ -58,21 +59,39 @@ function paintFold(ctx: CanvasRenderingContext2D, pose: Pose, w: number, h: numb
   outline.quadraticCurveTo(0, 0, lip, 0);
   outline.closePath();
 
-  const body = ctx.createLinearGradient(0, 0, width * .91, height * .44);
-  body.addColorStop(0, light ? "rgba(230,252,252,.61)" : "rgba(17,31,43,.82)");
-  body.addColorStop(.48, light ? "rgba(173,218,226,.16)" : "rgba(14,24,36,.55)");
-  body.addColorStop(1, light ? "rgba(161,205,222,.34)" : "rgba(27,49,66,.63)");
-  ctx.fillStyle = body;
-  ctx.fill(outline);
+  ctx.save();
+  ctx.clip(outline);
+  if (snapshot) {
+    const scaleX = width / w;
+    const scaleY = height / h;
+    ctx.globalAlpha = .98;
+    ctx.drawImage(snapshot.canvas,
+      snapshot.left * scaleX, snapshot.top * scaleY,
+      snapshot.width * scaleX, snapshot.height * scaleY);
+    const glaze = ctx.createLinearGradient(0, 0, width, height);
+    glaze.addColorStop(0, light ? "rgba(255,255,255,.16)" : "rgba(255,255,255,.035)");
+    glaze.addColorStop(.52, "rgba(255,255,255,0)");
+    glaze.addColorStop(1, light ? "rgba(121,190,195,.08)" : "rgba(126,185,196,.025)");
+    ctx.fillStyle = glaze;
+    ctx.fill(outline);
+  } else {
+    const body = ctx.createLinearGradient(0, 0, width * .91, height * .44);
+    body.addColorStop(0, light ? "rgba(242,255,254,.48)" : "rgba(25,34,42,.42)");
+    body.addColorStop(.48, light ? "rgba(203,233,232,.12)" : "rgba(16,23,31,.24)");
+    body.addColorStop(1, light ? "rgba(180,222,224,.24)" : "rgba(33,47,56,.3)");
+    ctx.fillStyle = body;
+    ctx.fill(outline);
+  }
+  ctx.restore();
 
   // A travelling reflection follows the bowed side and turns across the toe.
   const wave = pose.reflection;
   const rim = ctx.createLinearGradient(0, 0, 0, height);
-  rim.addColorStop(0, light ? "rgba(255,255,255,.9)" : "rgba(173,214,236,.34)");
-  rim.addColorStop(Math.max(0, wave - .17), light ? "rgba(94,138,157,.27)" : "rgba(96,158,192,.24)");
+  rim.addColorStop(0, light ? "rgba(255,255,255,.9)" : "rgba(232,249,252,.25)");
+  rim.addColorStop(Math.max(0, wave - .17), light ? "rgba(94,138,157,.27)" : "rgba(177,211,219,.13)");
   rim.addColorStop(wave, light ? "rgba(255,255,255,.98)" : "rgba(219,250,255,.84)");
-  rim.addColorStop(Math.min(1, wave + .17), light ? "rgba(95,151,176,.3)" : "rgba(67,120,159,.24)");
-  rim.addColorStop(1, light ? "rgba(255,255,255,.73)" : "rgba(146,202,231,.4)");
+  rim.addColorStop(Math.min(1, wave + .17), light ? "rgba(95,151,176,.3)" : "rgba(164,205,214,.12)");
+  rim.addColorStop(1, light ? "rgba(255,255,255,.73)" : "rgba(219,242,246,.3)");
   ctx.save();
   ctx.clip(outline);
   ctx.lineWidth = light ? 5.5 : 6.5;
@@ -107,6 +126,7 @@ function measureWorkspace(content: HTMLElement, header: HTMLElement, search: HTM
 export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: boolean, compact: boolean) {
   const previous = useRef({ open, compact });
   const active = useRef<{ readPose: () => Pose; layout: boolean; stop: () => void } | null>(null);
+  const glassSnapshot = useRef<GlassSnapshot | null>(null);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -122,11 +142,12 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     const search = header?.querySelector<HTMLElement>(".command-search");
     const actions = header?.querySelector<HTMLElement>(".top-actions");
     const canvas = shell.querySelector<HTMLCanvasElement>(".sidebar-motion-canvas");
+    const liveGlass = shell.querySelector<HTMLCanvasElement>(".sidebar-glass-canvas");
     const menu = shell.querySelector<HTMLElement>(".sidebar-content");
     const toggle = shell.querySelector<HTMLButtonElement>(".sidebar-toggle");
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     // Keep this small animated overlay away from the shared WebGL queue.
-    const ctx = canvas?.getContext("2d", { willReadFrequently: true });
+    const ctx = canvas?.getContext("2d");
     if (!content?.animate || !panel || !header || !search || !actions || !canvas || !menu || !toggle || !ctx || reducedMotion.matches) {
       active.current?.stop();
       return;
@@ -154,6 +175,22 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     const light = document.documentElement.dataset.theme === "light";
     const padding = parseFloat(style.getPropertyValue("--sidebar-motion-padding"));
     const dpr = Math.min(devicePixelRatio || 1, 1.25);
+    const liveWidth = liveGlass ? parseFloat(liveGlass.style.width) || liveGlass.clientWidth : 0;
+    const liveHeight = liveGlass ? parseFloat(liveGlass.style.height) || liveGlass.clientHeight : 0;
+    if (liveGlass && liveGlass.width > 1 && liveGlass.height > 1 && liveWidth >= width * .8 && liveHeight >= height * .8) {
+      const copy = document.createElement("canvas");
+      copy.width = liveGlass.width;
+      copy.height = liveGlass.height;
+      copy.getContext("2d")?.drawImage(liveGlass, 0, 0);
+      glassSnapshot.current = {
+        canvas: copy,
+        left: parseFloat(liveGlass.style.left) || 0,
+        top: parseFloat(liveGlass.style.top) || 0,
+        width: liveWidth,
+        height: liveHeight,
+        light,
+      };
+    }
     const paintWidth = Math.ceil(width + padding * 2);
     const paintHeight = Math.ceil(height + padding * 2);
     canvas.style.width = `${paintWidth}px`;
@@ -161,6 +198,8 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
     canvas.width = Math.ceil(paintWidth * dpr);
     canvas.height = Math.ceil(paintHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, padding * dpr, padding * dpr);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     const samples = Array.from({ length: 25 }, (_, i) => {
       const offset = i / 24;
@@ -228,7 +267,8 @@ export function useSidebarMotion(shellRef: RefObject<HTMLElement | null>, open: 
       }
       const pose = poseAt(from, open, height, t);
       ctx.clearRect(-padding, -padding, paintWidth, paintHeight);
-      paintFold(ctx, pose, width, height, button, light);
+      paintFold(ctx, pose, width, height, button, light,
+        glassSnapshot.current?.light === light ? glassSnapshot.current : undefined);
       const offset = 6 * clamp(pose.button);
       toggle.style.transform = `translate(${offset}px, ${offset}px)`;
       if (t < foldEnd) frame = requestAnimationFrame(draw);

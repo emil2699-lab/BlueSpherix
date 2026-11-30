@@ -18,6 +18,9 @@ const LIFTABLE_SURFACE_SELECTOR = ".glass-card, .calendar-strip, .demo-notice";
 const GEOMETRY_TRANSITIONS = new Set(["transform", "scale", "translate", "rotate"]);
 const GEOMETRY_ANIMATIONS = new Set(["surface-in", "equity-layout-arrive"]);
 const DEFAULT_TINT = [.31,.77,.87];
+// Let a selected lamp settle, then keep the resulting optics static. The
+// pointer still redraws and mixes with it, without a permanent GPU loop.
+const ACTIVE_LIGHT_SETTLE_MS = 720;
 // Keep the overscanned backing store below a conservative Safari allocation
 // budget as well as the GPU's per-axis limits. These are physical pixels.
 const BUFFER_PIXEL_BUDGET = 8_388_608;
@@ -54,6 +57,8 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     let sidebarDirty = true;
     let sidebarKey = "";
     let sidebarMoving = sidebarShell?.hasAttribute("data-sidebar-motion") ?? false;
+    let sidebarResumeFrame = 0;
+    let sidebarResumePending = false;
     const lenses = createGlassLenses(definitions);
     const parallax = createDaylightParallax();
     let caustics: ReturnType<typeof createDaylightCaustics> | undefined;
@@ -62,8 +67,6 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     let shaders: WebGLShader[] = [];
     let frame = 0;
     let paintRequested = true;
-    let pointerFrameRequested = false;
-    let underlightTimer: ReturnType<typeof setTimeout> | undefined;
     let scrollTimer: ReturnType<typeof setTimeout> | undefined;
     let dirty = true;
     let lost = false;
@@ -85,7 +88,6 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     const movingGeometry = new Set<Animation>();
     const pointer = { x: -10000, y: -10000, presence: 0 };
     let heatSelection: HTMLElement | undefined;
-    let heatSelectionStarted=0;
     const lifts = new Map<HTMLElement,{ value: number; updated: number; target?: number }>();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const locations = new Map<string, WebGLUniformLocation | null>();
@@ -357,8 +359,6 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         if (!paintRequested) return;
       }
       paintRequested = false;
-      const pointerFrame = pointerFrameRequested;
-      pointerFrameRequested = false;
       const viewWidth = viewport.width, viewHeight = viewport.height;
       const lightMode = document.documentElement.dataset.theme === "light";
       // Daylight caustics extend beyond every silhouette. A modest shared raster
@@ -368,7 +368,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       const referenceQuality=softwareRenderer ? Math.min(.58,.9/(devicePixelRatio || 1))
         : Math.min(.86,1.15/(devicePixelRatio || 1));
       const quality=referenceVisible ? referenceQuality : lightMode ? .82
-        : softwareRenderer ? Math.min(.68,.48/(devicePixelRatio || 1)) : 1;
+        : softwareRenderer ? Math.min(.58,.34/(devicePixelRatio || 1)) : 1;
       const buffer = fitDrawingBuffer(quality);
       if (!buffer) return;
       const { width, height } = buffer;
@@ -392,7 +392,6 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       gl.uniform3f(uniform("uSun"),...DAYLIGHT_GLASS.sun);
       gl.enable(gl.SCISSOR_TEST);
       let coatingMoving = false;
-      let underlightMoving = false;
       let liftMoving = paintSidebar(width,height,time,lightMode);
       // Multiple checked controls retain their own glass and underlight. Keep
       // the existing neighbouring-rim pass anchored to the latest active choice.
@@ -408,6 +407,8 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       const emission = emitter && coatings.current.get(emitter.element);
       const power = emitter ? Math.max(0,Math.min(1,Number(emitter.element.dataset.glassUnderlight ?? 1)||0)) : 0;
       const emissionPhase = emission ? coatingProgress(emission,time,reduced.matches) : [0,0,0,0,0];
+      const emissionAge = emission ? Math.max(0,time-emission.started) : 0;
+      const emissionTime = Math.min(emissionAge,ACTIVE_LIGHT_SETTLE_MS)/1000;
       coatingMoving ||= emissionPhase[3]>0;
       const emissionTint = emission?.tint ?? [1,1,1];
       const emitterRect = emitter && emission?.travel && !reduced.matches
@@ -415,7 +416,6 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       const selectedHeat = cards.find(card=>card.element.matches('.heatmap button.selected'));
       if(heatSelection!==selectedHeat?.element) {
         heatSelection=selectedHeat?.element;
-        heatSelectionStarted=time;
       }
       const selectedHeatX = selectedHeat ? selectedHeat.rect.left+selectedHeat.rect.width*.5 : 0;
       const selectedHeatY = selectedHeat ? selectedHeat.rect.top+selectedHeat.rect.height*.5 : 0;
@@ -490,18 +490,17 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         const referenceContext=lightMode;
         const receivesSpill = !!(!referenceContext && emitter && power > .35 && element.matches('.glass-card')
           && !element.contains(emitter.element) && !emitter.element.contains(element));
-        gl.uniform4f(uniform("uSpill"),power,reduced.matches ? 0 : emission ? (time-emission.started)/1000 : 0,
+        gl.uniform4f(uniform("uSpill"),power,reduced.matches ? 0 : emissionTime,
           emissionPhase[0]*emissionPhase[2]*emissionPhase[4],receivesSpill ? 1 : 0);
-        underlightMoving ||= receivesSpill && power > .35 && !reduced.matches && emission?.exiting === undefined;
         const underlightPower=Math.max(0, Math.min(1, Number(element.dataset.glassUnderlight ?? 1) || 0));
         // Selection has its own lamp, including empty P&L cells. Keep the result
         // weighting, but never confuse a zero result with an unlit selection.
         const underlight = referenceContext ? 0 : nightHeatSelection
           ? .65+.35*underlightPower : coating ? underlightPower : thumbOn ? .45 : 0;
-        underlightMoving ||= underlight > 0 && !reduced.matches && coating?.exiting === undefined;
+        const coatingAge=coating ? Math.max(0,time-coating.started) : 0;
         gl.uniform2f(uniform("uUnderlight"), underlight,
-          reduced.matches ? 0 : coating ? (time-coating.started)/1000
-            : nightHeatSelection ? (time-heatSelectionStarted)/1000 : thumb ? time/1000 : 0);
+          reduced.matches ? 0 : coating ? Math.min(coatingAge,ACTIVE_LIGHT_SETTLE_MS)/1000
+            : nightHeatSelection ? ACTIVE_LIGHT_SETTLE_MS/1000 : thumb ? .37 : 0);
         gl.uniform4f(uniform("uCoating"), reveal, isControl, opacity, volume);
         gl.uniform2f(uniform("uCoatingOrigin"), ...(coating?.origin ?? [.5, .5] as [number, number]));
         gl.uniform4f(uniform("uRect"),rect.left,rect.top,rect.width,rect.height);
@@ -541,7 +540,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       if (root.dataset.iceGlass !== "ready") root.dataset.iceGlass = "ready";
       canvas.dataset.pointer = `${pointer.x},${pointer.y}`;
       // Adapt resolution only under sustained activity, never interpolate position.
-      if ((pointerFrame || !underlightMoving) && lastRender && time-lastRender < 180 && time-lastRender > 32) slowFrames++;
+      if (lastRender && time-lastRender < 180 && time-lastRender > 32) slowFrames++;
       else slowFrames = Math.max(0,slowFrames-1);
       lastRender = time;
       if (!softwareRenderer && slowFrames >= 8 && dprCap > 1) {
@@ -549,19 +548,11 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         slowFrames = 0;
       }
       if (movingGeometry.size || coatingMoving || liftMoving) schedule();
-      // The underside evolves over several seconds. Give scrolling and
-      // compositing time between its autonomous updates, especially on CPU.
-      else if (underlightMoving && scrollTimer === undefined) underlightTimer = setTimeout(schedule, softwareRenderer ? 180 : 64);
     };
     const queueFrame = () => {
       if (!frame && !lost && !document.hidden && !sidebarMoving) frame = requestAnimationFrame(draw);
     };
-    const stopIdleLight = () => {
-      clearTimeout(underlightTimer);
-      underlightTimer = undefined;
-    };
     const schedule = () => {
-      stopIdleLight();
       paintRequested = true;
       queueFrame();
     };
@@ -581,7 +572,6 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       }
       // The overscanned frame can scroll at the compositor's cadence. Repaint
       // at crop boundaries and refresh viewport-relative lighting when it stops.
-      stopIdleLight();
       queueFrame();
       clearTimeout(scrollTimer);
       scrollTimer = setTimeout(() => {
@@ -606,8 +596,10 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     };
     const sidebarMotionStart = () => {
       sidebarMoving = true;
+      sidebarResumePending = false;
+      cancelAnimationFrame(sidebarResumeFrame);
+      sidebarResumeFrame = 0;
       clearTimeout(viewportTimer);
-      stopIdleLight();
       cancelAnimationFrame(frame);
       frame = 0;
     };
@@ -616,7 +608,15 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
       sidebarDirty = true;
       sidebarKey = "";
       if (sidebar) delete sidebar.dataset.iceGlass;
-      invalidate();
+      // ResizeObserver sees the final layout in this same rendering step.
+      // Coalesce those notifications into one redraw on the following frame.
+      sidebarResumePending = true;
+      cancelAnimationFrame(sidebarResumeFrame);
+      sidebarResumeFrame = requestAnimationFrame(() => {
+        sidebarResumeFrame = 0;
+        sidebarResumePending = false;
+        invalidate();
+      });
     };
     const watchResolution = () => {
       resolutionQuery?.removeEventListener("change",resolutionChanged);
@@ -652,15 +652,14 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
         hoveredReference=next;
         hoveredHeatmap=overInteractiveHeat;
       }
-      pointerFrameRequested = true;
       schedule();
     };
     const lightDaylight=()=>document.documentElement.dataset.theme === "light"
       && (!!sidebarOutput || cards.some(card=>card.reference));
     const leave = (event: PointerEvent) => { if (!event.relatedTarget) { pointer.presence = 0; hoveredReference=undefined; hoveredHeatmap=false; schedule(); } };
-    const visibility = () => { if (document.hidden) { stopIdleLight(); cancelAnimationFrame(frame); frame = 0; } else invalidate(); };
+    const visibility = () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; } else invalidate(); };
     const contextLost = (event: Event) => {
-      event.preventDefault();lost=true;stopIdleLight();cancelAnimationFrame(frame);frame=0;
+      event.preventDefault();lost=true;cancelAnimationFrame(frame);frame=0;
       // Release references while the context is lost. After restoration these
       // handles belong to the old generation and must not be deleted again.
       dispose();delete root.dataset.iceGlass;
@@ -668,9 +667,16 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     const contextRestored = () => { dispose(); lost = false; initialize(); invalidate(); };
     initialize();
     watchResolution();
-    resize = new ResizeObserver(invalidate);
+    const observedResize = () => {
+      dirty = true;
+      if (!sidebarResumePending) schedule();
+    };
+    resize = new ResizeObserver(observedResize);
     resize.observe(root);
-    const sidebarResize = sidebar && new ResizeObserver(() => { sidebarDirty = true; schedule(); });
+    const sidebarResize = sidebar && new ResizeObserver(() => {
+      sidebarDirty = true;
+      if (!sidebarResumePending) schedule();
+    });
     if (sidebar && sidebarResize) sidebarResize.observe(sidebar);
     syncObservedSurfaces();
     const mutation = new MutationObserver(records => {
@@ -700,7 +706,7 @@ export function IceGlass({ rootRef, sidebarRef, sidebarCanvasRef }: {
     canvas.addEventListener("webglcontextrestored",contextRestored);
     invalidate();
     return () => {
-      clearTimeout(viewportTimer); clearTimeout(scrollTimer); stopIdleLight(); cancelAnimationFrame(frame); resize?.disconnect(); sidebarResize?.disconnect(); mutation.disconnect();
+      clearTimeout(viewportTimer); clearTimeout(scrollTimer); cancelAnimationFrame(frame); cancelAnimationFrame(sidebarResumeFrame); resize?.disconnect(); sidebarResize?.disconnect(); mutation.disconnect();
       resolutionQuery?.removeEventListener("change",resolutionChanged);
       window.removeEventListener("pointermove",move); window.removeEventListener("pointerrawupdate",move);
       window.removeEventListener("pointerout",leave); window.removeEventListener("resize",viewportResized);
