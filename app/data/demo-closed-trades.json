@@ -2,6 +2,36 @@
   "currency": "USD",
   "trades": [
     {
+      "id": "e2cc946b3c78b6e087750eb9",
+      "symbol": "XAUUSD",
+      "side": "Long",
+      "openedAt": "2026-12-03T12:00:59",
+      "closedAt": "2026-12-03T14:22:47",
+      "volume": 0.14,
+      "openPrice": 3709.62,
+      "closePrice": 3738.4964285714286,
+      "profit": 404.27,
+      "commission": -0.65,
+      "swap": 0,
+      "fee": 0,
+      "net": 403.62
+    },
+    {
+      "id": "db7ae9bea5d2a121a1afad1a",
+      "symbol": "XAUUSD",
+      "side": "Short",
+      "openedAt": "2026-12-03T12:00:00",
+      "closedAt": "2026-12-03T12:00:16",
+      "volume": 0.07,
+      "openPrice": 3698.89,
+      "closePrice": 3709.83,
+      "profit": -76.58,
+      "commission": -0.32,
+      "swap": 0,
+      "fee": 0,
+      "net": -76.9
+    },
+    {
       "id": "e4aa95aab9170a2e7859d707",
       "symbol": "XAUUSD",
       "side": "Long",
