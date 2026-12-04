@@ -44,6 +44,7 @@ import { useSidebarMotion } from "./sidebar-motion";
 import { mt5AccountKey, mt5AccountKind } from "./mt5-snapshot";
 import { DEMO_ACCOUNT_NAME, DEMO_AS_OF, statementTime } from "./demo-ledger";
 import { ALPHA_ACCOUNT, BEST_RECENT_TRADE, BEST_SESSION_30D, DASHBOARD_RANGE_STATS, DEMO_BALANCE_SERIES, DEMO_EQUITY_SERIES, DEMO_PERIOD_STATS, OPEN_PNL, OPEN_TRADES, realizedResults, type DashboardRange } from "./demo-data";
+import { useDesktopDemoSync } from "./desktop-demo-sync";
 import { alphaAnalysisStart } from "./analysis-preferences";
 import { valueSign } from "./value-sign";
 import { IceGlass } from "./ice-glass";
@@ -169,7 +170,7 @@ function MetricCard({ label, value, detail, values, tone = "aqua", signValue, ic
   );
 }
 
-export default function Home() {
+function Dashboard() {
   const [view, setView] = useState("overview");
   const mt5 = useMt5Accounts();
   const account = mt5.active;
@@ -412,4 +413,9 @@ export default function Home() {
       </section>
     </main>
   );
+}
+
+export default function Home() {
+  const demoRevision = useDesktopDemoSync();
+  return <Dashboard key={demoRevision} />;
 }

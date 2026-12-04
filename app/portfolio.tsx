@@ -11,7 +11,6 @@ import PortfolioTradeDialog from "./portfolio-trade-dialog";
 import { portfolioDate, type PortfolioTrade } from "./portfolio-trades";
 
 const accounts = DEMO_ACCOUNTS;
-const statementMonth = new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(DEMO_AS_OF));
 const money = (value: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "USD" }).format(value);
 const percent = (value: number) => `${value > 0 ? "+" : ""}${value.toLocaleString("it-IT", { maximumFractionDigits: 2 })}%`;
 
@@ -22,6 +21,7 @@ function widgetPath(accountId: string) {
 }
 
 export default function Portfolio({ onMt5 }: { onMt5: () => void }) {
+  const statementMonth = new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(DEMO_AS_OF));
   const [filter, setFilter] = useState("Tutti");
   const [selected, setSelected] = useState(accounts.map(account => account.id));
   const [detail, setDetail] = useState<string | null>(null);

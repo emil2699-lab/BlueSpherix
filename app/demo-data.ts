@@ -63,7 +63,7 @@ export type AnalyticsGroup = {
 
 export type HeatCell = { net: number; trades: number; factor: number; win: number };
 
-const asOf = new Date(DEMO_AS_OF);
+let asOf = new Date(DEMO_AS_OF);
 const dayMs = 86400000;
 const periodDays: Record<DemoPeriod, number> = { "30G": 30, "90G": 90, "1A": 365 };
 const rangeDays: Record<DashboardRange, number> = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
@@ -121,7 +121,7 @@ export const DEMO_TRADES = LEDGER_TRADES.map(toDemoTrade);
 export const DEMO_PENDING_ORDERS: DemoPendingOrder[] = [];
 export const OPEN_TRADES = DEMO_TRADES.filter((trade) => trade.status === "Aperta");
 export const CLOSED_TRADES = DEMO_TRADES.filter((trade) => trade.status === "Chiusa");
-export const OPEN_PNL = round(sum(OPEN_TRADES.map((trade) => trade.netPnl)));
+export let OPEN_PNL = round(sum(OPEN_TRADES.map((trade) => trade.netPnl)));
 
 export function tradesForPeriod(period: DemoPeriod) {
   return DEMO_TRADES.filter((trade) => daysAgo(trade) <= periodDays[period]);
@@ -376,3 +376,100 @@ export const DEMO_RECONCILIATION = {
   annualInstrumentNet: round(sum(DEMO_ANALYTICS["1A"].instruments.map((instrument) => instrument.net))),
   annualInstrumentTrades: sum(DEMO_ANALYTICS["1A"].instruments.map((instrument) => instrument.trades)),
 };
+
+function replaceRecordArrays<T extends string>(target: Record<T, number[]>, next: Record<T, number[]>) {
+  for (const key of Object.keys(next) as T[]) target[key].splice(0, target[key].length, ...next[key]);
+}
+
+/** Recalculate every derived demo metric after the macOS app receives a newer public trade ledger. */
+export function rebuildDemoData() {
+  asOf = new Date(DEMO_AS_OF);
+  DEMO_TRADES.splice(0, DEMO_TRADES.length, ...LEDGER_TRADES.map(toDemoTrade));
+  OPEN_TRADES.splice(0, OPEN_TRADES.length, ...DEMO_TRADES.filter(trade => trade.status === "Aperta"));
+  CLOSED_TRADES.splice(0, CLOSED_TRADES.length, ...DEMO_TRADES.filter(trade => trade.status === "Chiusa"));
+  OPEN_PNL = round(sum(OPEN_TRADES.map(trade => trade.netPnl)));
+
+  const nextPeriodStats = Object.fromEntries((Object.keys(periodDays) as DemoPeriod[])
+    .map(period => [period, calculateStats(tradesForPeriod(period))])) as Record<DemoPeriod, PeriodStats>;
+  Object.assign(DEMO_PERIOD_STATS, nextPeriodStats);
+
+  const nextBalance = round(DEMO_OPENING_BALANCE + sum(CLOSED_TRADES.map(trade => trade.netPnl)));
+  const nextEquity = round(nextBalance + OPEN_PNL);
+  const nextOpenRisk = round(sum(OPEN_TRADES.map(trade => trade.riskUsd ?? 0)));
+  const nextActiveRisk = round(nextOpenRisk / nextEquity * 100, 2);
+  const nextMaxDrawdown = calculateDrawdown(DEMO_TRADES);
+  const nextPeakEquity = historicalPeak(DEMO_TRADES);
+  const nextCurrentDrawdown = round(Math.max(0, (nextPeakEquity - nextEquity) / nextPeakEquity * 100), 2);
+  Object.assign(ALPHA_ACCOUNT, {
+    openingBalance: DEMO_OPENING_BALANCE,
+    balance: nextBalance,
+    equity: nextEquity,
+    floatingPnl: OPEN_PNL,
+    maxDrawdown: nextMaxDrawdown,
+    currentDrawdown: nextCurrentDrawdown,
+    peakEquity: round(nextPeakEquity),
+    activeRisk: nextActiveRisk,
+    riskLimit: 1.5,
+    marginUsage: round(nextOpenRisk * 4 / nextEquity * 100, 1),
+    exposure: round(nextOpenRisk / nextEquity * 100, 1),
+    riskScore: Math.round(clamp(nextActiveRisk / 1.5 * 48 + nextMaxDrawdown / 10 * 32 + 8, 0, 100)),
+  });
+
+  const nextEquitySeries = Object.fromEntries((Object.keys(rangeDays) as DashboardRange[]).map(range => [
+    range, buildSeries(rangeDays[range], range === "1W" ? 7 : range === "1M" ? 15 : range === "3M" ? 21 : 25, true),
+  ])) as Record<DashboardRange, number[]>;
+  const nextBalanceSeries = Object.fromEntries((Object.keys(rangeDays) as DashboardRange[]).map(range => [
+    range, buildSeries(rangeDays[range], range === "1W" ? 7 : range === "1M" ? 15 : range === "3M" ? 21 : 25, false),
+  ])) as Record<DashboardRange, number[]>;
+  replaceRecordArrays(DEMO_EQUITY_SERIES, nextEquitySeries);
+  replaceRecordArrays(DEMO_BALANCE_SERIES, nextBalanceSeries);
+
+  Object.assign(DASHBOARD_RANGE_STATS, Object.fromEntries((Object.keys(rangeDays) as DashboardRange[]).map(range => {
+    const trades = DEMO_TRADES.filter(trade => daysAgo(trade) <= rangeDays[range]);
+    const startEquity = balanceAt(asOf.getTime() - rangeDays[range] * dayMs - 1);
+    const net = round(sum(trades.map(trade => trade.netPnl)));
+    return [range, { net, returnPct: round(net / startEquity * 100, 2), trades: trades.length }];
+  })));
+
+  const monthSeries = DEMO_EQUITY_SERIES["1M"];
+  const returns = Array.from({ length: 12 }, (_, index) => {
+    const point = monthSeries[Math.round(index * (monthSeries.length - 1) / 11)];
+    return round((point / monthSeries[0] - 1) * 100, 2);
+  });
+  DEMO_ACCOUNTS.splice(0, DEMO_ACCOUNTS.length, {
+    id: "alpha", name: DEMO_ACCOUNT_NAME, strategy: "XAUUSD · storico chiuso", type: "Demo",
+    equity: ALPHA_ACCOUNT.equity, balance: ALPHA_ACCOUNT.balance, drawdown: ALPHA_ACCOUNT.maxDrawdown,
+    trades: DEMO_PERIOD_STATS["30G"].trades, color: "#56d9ca", returns,
+  });
+
+  Object.assign(DEMO_ANALYTICS, Object.fromEntries((Object.keys(periodDays) as DemoPeriod[])
+    .map(period => [period, analyticsFor(period)])));
+  const yearly = DEMO_ANALYTICS["1A"];
+  const instrument = [...yearly.instruments].sort((a, b) => b.trades - a.trades)[0];
+  const session = [...yearly.sessions].sort((a, b) => b.trades - a.trades)[0];
+  TRADE_DNA.splice(0, TRADE_DNA.length,
+    { label: "Timing d’ingresso", score: session.trades ? session.win : null, detail: `Win rate · ${session.name}` },
+    { label: "Selezione strumenti", score: instrument?.win ?? null, detail: instrument ? `Win rate · ${instrument.name}` : "Dati insufficienti" },
+    { label: "Gestione uscita", score: null, detail: "MFE non disponibile" },
+    { label: "Coerenza del rischio", score: null, detail: "Rischio iniziale non disponibile" },
+  );
+  Object.assign(BEST_SESSION_30D, [...DEMO_ANALYTICS["30G"].sessions].sort((a, b) => b.net - a.net || b.trades - a.trades)[0]);
+  Object.assign(BEST_RECENT_TRADE, [...tradesForPeriod("30G")].sort((a, b) => b.netPnl - a.netPnl)[0]);
+  Object.assign(DEMO_RECONCILIATION, {
+    csvTrades: DEMO_TRADES.length,
+    closedTrades: CLOSED_TRADES.length,
+    openTrades: OPEN_TRADES.length,
+    openingBalance: DEMO_OPENING_BALANCE,
+    closedNet: round(sum(CLOSED_TRADES.map(trade => trade.netPnl)), 2),
+    openNet: OPEN_PNL,
+    balance: ALPHA_ACCOUNT.balance,
+    equity: ALPHA_ACCOUNT.equity,
+    annualNet: DEMO_PERIOD_STATS["1A"].net,
+    annualHeatNet: round(sum(DEMO_ANALYTICS["1A"].heat.flat().map(cell => cell.net))),
+    annualHeatTrades: sum(DEMO_ANALYTICS["1A"].heat.flat().map(cell => cell.trades)),
+    annualSessionNet: round(sum(DEMO_ANALYTICS["1A"].sessions.map(item => item.net))),
+    annualSessionTrades: sum(DEMO_ANALYTICS["1A"].sessions.map(item => item.trades)),
+    annualInstrumentNet: round(sum(DEMO_ANALYTICS["1A"].instruments.map(item => item.net))),
+    annualInstrumentTrades: sum(DEMO_ANALYTICS["1A"].instruments.map(item => item.trades)),
+  });
+}
