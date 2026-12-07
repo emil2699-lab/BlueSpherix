@@ -2,6 +2,36 @@
   "currency": "USD",
   "trades": [
     {
+      "symbol": "XAUUSD",
+      "side": "Short",
+      "openedAt": "2026-12-04T15:35:00",
+      "closedAt": "2026-12-04T15:41:37",
+      "volume": 0.05,
+      "openPrice": 3704.84,
+      "closePrice": 3712.2,
+      "profit": -36.8,
+      "commission": -0.22,
+      "swap": 0,
+      "fee": 0,
+      "net": -37.02,
+      "id": "9b774e39f87bfdd1ccad1b05"
+    },
+    {
+      "symbol": "XAUUSD",
+      "side": "Long",
+      "openedAt": "2026-12-04T15:42:49",
+      "closedAt": "2026-12-04T16:22:20",
+      "volume": 0.1,
+      "openPrice": 3709.14,
+      "closePrice": 3709.11,
+      "profit": -0.3,
+      "commission": -0.46,
+      "swap": 0,
+      "fee": 0,
+      "net": -0.76,
+      "id": "c28521029e427527fd5680ab"
+    },
+    {
       "id": "e2cc946b3c78b6e087750eb9",
       "symbol": "XAUUSD",
       "side": "Long",
@@ -42,8 +72,8 @@
       "closePrice": 3655.36,
       "profit": 25.3,
       "commission": -0.22,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": 25.08
     },
     {
@@ -57,8 +87,8 @@
       "closePrice": 3873.82,
       "profit": 46.16,
       "commission": -0.36,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": 45.8
     },
     {
@@ -72,8 +102,8 @@
       "closePrice": 3866.74,
       "profit": 106.29,
       "commission": -0.4,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": 105.89
     },
     {
@@ -87,8 +117,8 @@
       "closePrice": 4005.63,
       "profit": 268.84,
       "commission": -1.18,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": 267.66
     },
     {
@@ -102,8 +132,8 @@
       "closePrice": 4030.74,
       "profit": -107.64,
       "commission": -0.58,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": -108.22
     },
     {
@@ -117,8 +147,8 @@
       "closePrice": 4047.149,
       "profit": 294.11,
       "commission": -0.46,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": 293.65
     },
     {
@@ -132,8 +162,8 @@
       "closePrice": 4083.72,
       "profit": -60.65,
       "commission": -0.22,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": -60.87
     },
     {
@@ -147,8 +177,8 @@
       "closePrice": 4099.25,
       "profit": 17.35,
       "commission": -0.22,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": 17.13
     },
     {
@@ -162,9 +192,9 @@
       "closePrice": 3953.37,
       "profit": -112.64,
       "commission": -0.36,
-      "swap": 0.0,
-      "fee": 0.0,
-      "net": -113.0
+      "swap": 0,
+      "fee": 0,
+      "net": -113
     },
     {
       "id": "ab00fe5f0b73fd1f20c45ccb",
@@ -177,8 +207,8 @@
       "closePrice": 3967.88,
       "profit": -57.56,
       "commission": -0.18,
-      "swap": 0.0,
-      "fee": 0.0,
+      "swap": 0,
+      "fee": 0,
       "net": -57.74
     }
   ]
