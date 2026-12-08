@@ -14,11 +14,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
       - name: Build, verify and package the universal app
         run: ./macos/build.sh --test
       - name: Add archive checksum
@@ -48,10 +43,12 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "BlueSpherix per macOS ${GITHUB_REF_NAME#macos-}" --notes-file - \
             BlueSpherix-macOS.zip BlueSpherix-macOS.zip.sha256 <<'NOTES'
-          App universale per Apple Silicon e Intel con macOS 14.5 o successivo.
+          App SwiftUI nativa universale per Apple Silicon e Intel con macOS 15 o successivo.
 
           Scarica `BlueSpherix-macOS.zip`, estrai `BlueSpherix.app` e spostala in **Applicazioni**.
           La firma è ad hoc. Se macOS chiede conferma, apri **Impostazioni di Sistema → Privacy e sicurezza**.
 
-          La dashboard e la demo funzionano offline. Per i feed e il connettore MT5 serve accesso alle rispettive sorgenti.
+          Collega il tuo account Myfxbook dall'app. Credenziali e sessione sono protette nel Portachiavi macOS;
+          la cache locale è cifrata e i dati si sincronizzano automaticamente ogni 15 minuti mentre l'app è aperta.
+          L'app usa l'API ufficiale Myfxbook e richiede una connessione Internet per aggiornarsi.
           NOTES
