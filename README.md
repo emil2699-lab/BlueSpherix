@@ -6,13 +6,15 @@ Public preview: `https://emil2699-lab.github.io/BlueSpherix/`
 
 ## macOS
 
-Download `BlueSpherix-macOS.zip` from [GitHub Releases](https://github.com/emil2699-lab/BlueSpherix/releases), extract it and move `BlueSpherix.app` to Applications. The universal app supports Apple Silicon and Intel with macOS 14.5 or later. The download uses an ad hoc signature. macOS may ask you to allow the app on first launch in **System Settings → Privacy & Security**.
+Download `BlueSpherix-macOS.zip` from [GitHub Releases](https://github.com/emil2699-lab/BlueSpherix/releases), extract it and move `BlueSpherix.app` to Applications. The native SwiftUI universal app supports Apple Silicon and Intel with macOS 15 or later. The download uses an ad hoc signature. macOS may ask you to allow the app on first launch in **System Settings → Privacy & Security**.
 
-The macOS app checks the public anonymized demo ledger when it opens and whenever it returns to the foreground. New closed trades update without reinstalling the app; interface and executable updates remain manual through GitHub Releases. If the Mac is offline, BlueSpherix keeps the last valid cached ledger and falls back to the data bundled with the app.
+The macOS app connects directly to the official Myfxbook API and refreshes the account data every 15 minutes while it is open and whenever it returns to the foreground. Data updates do not require reinstalling the app; interface and executable updates remain manual through GitHub Releases. If the Mac is offline, BlueSpherix keeps the last encrypted snapshot.
 
-The app bundles the same dashboard, including its themes and glass renderer, and uses the system WebKit engine. The bundled dashboard and demo work offline. Live feeds still need access to their sources. Theme, journal and MT5 snapshots are stored in the app's local profile, independently of the browser. For MT5, use the snapshot importer, the file picker, or the updated local connector described in [the MT5 guide](docs/mt5-connection.md).
+The interface, charts, themes and glass renderer are native SwiftUI components; the release does not embed the web dashboard or a local server. Myfxbook credentials and the session are stored in the macOS Keychain, while the last portfolio snapshot is encrypted locally.
 
-To build a universal archive from the source on a Mac with Xcode Command Line Tools and Node.js 24, run `npm ci` followed by `./macos/build.sh`. The archive appears at `dist/macos/BlueSpherix-macOS.zip`. Run `./macos/build.sh --test` to check the built app in WebKit before packaging.
+To build a universal archive from the source on a Mac with Xcode Command Line Tools, run `./macos/build.sh`. The archive appears at `dist/macos/BlueSpherix-macOS.zip`. The build script compiles both architectures, signs the bundle ad hoc and runs the native smoke test.
+
+See the [macOS Myfxbook parity checklist](docs/macos-myfxbook-parity.md) for the exact implemented, partial and pending feature status.
 
 ## Development
 
