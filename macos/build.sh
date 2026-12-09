@@ -8,15 +8,28 @@ fi
 
 cd "$(dirname "$0")/.."
 
+npm run security:secrets
+BLUESPHERIX_DESKTOP_BUILD=true npm run build
+npm run security:secrets
+
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 bundle="$work_dir/BlueSpherix.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp macos/Info.plist "$bundle/Contents/Info.plist"
 cp macos/BlueSpherix.icns "$bundle/Contents/Resources/BlueSpherix.icns"
+mkdir -p "$bundle/Contents/Resources/Dashboard"
+cp -R out/. "$bundle/Contents/Resources/Dashboard/"
 
 sdk=$(xcrun --sdk macosx --show-sdk-path)
-sources=(macos/native/*.swift)
+sources=(
+  macos/BlueSpherixApp.swift
+  macos/StaticSite.swift
+  macos/MyfxbookDesktopStore.swift
+  macos/native/Models.swift
+  macos/native/MyfxbookAPI.swift
+  macos/native/SecureStorage.swift
+)
 for arch in arm64 x86_64; do
   xcrun --sdk macosx swiftc -sdk "$sdk" -target "$arch-apple-macosx15.0" -swift-version 5 -O \
     "${sources[@]}" -o "$work_dir/BlueSpherix-$arch"

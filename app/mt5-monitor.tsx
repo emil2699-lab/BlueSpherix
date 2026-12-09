@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Mt5Accounts } from "./mt5-accounts";
-import { completedPositions, dealResult, mt5AccountKey, mt5AccountKind, type Mt5Snapshot } from "./mt5-snapshot";
+import { accountProvider, completedPositions, dealResult, mt5AccountKey, mt5AccountKind, type Mt5Snapshot } from "./mt5-snapshot";
 import { createLocalStore } from "./local-store";
 import { valueSign } from "./value-sign";
 
@@ -20,9 +20,20 @@ export default function Mt5Monitor({ mt5, onPortfolio }: { mt5: Mt5Accounts; onP
   const [token, setToken] = useState("");
   const busy = !mt5.ready || mt5.busy;
   return <div className="market-tools-view">
-    <section className="welcome"><div><p className="date-line">MetaTrader 5</p><h1>Conti e sincronizzazione.</h1><p>Collega il terminale in sola lettura oppure importa uno snapshot.</p></div>
+    <section className="welcome"><div><p className="date-line">Myfxbook e MetaTrader 5</p><h1>Conti e sincronizzazione.</h1><p>Collega Myfxbook nell’app macOS oppure usa il connettore MT5.</p></div>
       <button type="button" className="portfolio-export" onClick={onPortfolio}>Apri Portafoglio</button>
     </section>
+    {mt5.myfxbook.available && <section className="glass-card performance-report" aria-labelledby="myfxbook-connect">
+      <div className="section-head"><h2 id="myfxbook-connect">Myfxbook protetto dal Mac</h2>{mt5.myfxbook.signedIn && <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signOutMyfxbook()}>Disconnetti</button>}</div>
+      <p className="portfolio-caption">Credenziali e sessione restano nel Portachiavi macOS. La dashboard riceve soltanto saldi, statistiche e operazioni sanitizzate; password, email, token e numero di conto non entrano nei file web.</p>
+      <div className="market-fields">
+        {!mt5.myfxbook.signedIn
+          ? <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signInMyfxbook()}>{mt5.myfxbook.busy ? "Connessione…" : "Collega Myfxbook"}</button>
+          : <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.syncMyfxbook()}>{mt5.myfxbook.busy ? "Aggiornamento…" : "Aggiorna ora"}</button>}
+      </div>
+      <p role="status">{mt5.myfxbook.signedIn ? `Sincronizzazione automatica attiva${mt5.myfxbook.syncedAt ? ` · ${date.format(new Date(mt5.myfxbook.syncedAt))} UTC` : ""}` : "Myfxbook non collegato"}</p>
+      {mt5.myfxbook.error && <p role="alert">{mt5.myfxbook.error}</p>}
+    </section>}
     <section className="glass-card performance-report" aria-labelledby="mt5-connect">
       <div className="section-head"><h2 id="mt5-connect">Connettore locale MT5</h2>{mt5.sync.state !== "off" && <button type="button" className="portfolio-export" onClick={mt5.disconnect}>Disconnetti</button>}</div>
       <p className="portfolio-caption">Sul PC Windows con MT5 avvia l’esportatore BlueSpherix in modalità <code>--serve</code>. Inserisci il codice visualizzato dal connettore. Gli aggiornamenti arrivano ogni 15 secondi mentre questa scheda è visibile.</p>
@@ -79,7 +90,7 @@ export function Mt5Operations({ snapshot }: { snapshot: Mt5Snapshot }) {
   const magicNumbers = [...new Set([...snapshot.deals, ...snapshot.positions, ...(snapshot.version === 2 ? snapshot.orders : [])].map(item => item.magic))].sort();
 
   return <section className="glass-card performance-report" aria-labelledby="mt5-operations">
-    <div className="section-head"><h2 id="mt5-operations">Registro operativo MT5</h2><span className="portfolio-caption">{snapshot.currency}</span></div>
+    <div className="section-head"><h2 id="mt5-operations">Registro operativo {accountProvider(snapshot)}</h2><span className="portfolio-caption">{snapshot.currency}</span></div>
     <p className="portfolio-caption">Storico disponibile da {date.format(new Date(snapshot.historyFrom))} UTC.</p>
     <div className="market-fields">
       <label>Magic Number<select value={magic} onChange={event => setMagic(event.target.value)}><option value="">Tutti</option>{magic && !magicNumbers.includes(magic) && <option>{magic}</option>}{magicNumbers.map(item => <option key={item}>{item}</option>)}</select></label>

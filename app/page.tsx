@@ -41,7 +41,7 @@ import Mt5Monitor from "./mt5-monitor";
 import { Mt5AccountView, Mt5Portfolio } from "./mt5-dashboard";
 import { useMt5Accounts } from "./mt5-accounts";
 import { useSidebarMotion } from "./sidebar-motion";
-import { mt5AccountKey, mt5AccountKind } from "./mt5-snapshot";
+import { accountProvider, mt5AccountKey, mt5AccountKind } from "./mt5-snapshot";
 import { DEMO_ACCOUNT_NAME, DEMO_AS_OF, statementTime } from "./demo-ledger";
 import { ALPHA_ACCOUNT, BEST_RECENT_TRADE, BEST_SESSION_30D, DASHBOARD_RANGE_STATS, DEMO_BALANCE_SERIES, DEMO_EQUITY_SERIES, DEMO_PERIOD_STATS, OPEN_PNL, OPEN_TRADES, realizedResults, type DashboardRange } from "./demo-data";
 import { useDesktopDemoSync } from "./desktop-demo-sync";
@@ -305,8 +305,8 @@ function Dashboard() {
                 <button className={view === "tools" ? "active" : ""} aria-current={view === "tools" ? "page" : undefined} onClick={() => goTo("tools")}><Calculator size={18} /><span>Calcolatori</span></button>
               </nav>
               <div className="sidebar-bottom">
-                <button className={view === "mt5" ? "active" : ""} aria-current={view === "mt5" ? "page" : undefined} onClick={() => goTo("mt5")}><Settings size={18} /><span>Conti MT5</span></button>
-                <div className="sync-status"><span><Zap size={13} /> Anteprima</span><small>{activeAccountSynced ? "MT5 in sincronizzazione" : account ? "MT5 · ultimo snapshot" : "MT5 non collegato"}</small></div>
+                <button className={view === "mt5" ? "active" : ""} aria-current={view === "mt5" ? "page" : undefined} onClick={() => goTo("mt5")}><Settings size={18} /><span>Conti collegati</span></button>
+                <div className="sync-status"><span><Zap size={13} /> Anteprima</span><small>{activeAccountSynced ? `${accountProvider(account)} in sincronizzazione` : account ? `${accountProvider(account)} · ultimo snapshot` : "Nessun conto collegato"}</small></div>
               </div>
             </div>
           </div>

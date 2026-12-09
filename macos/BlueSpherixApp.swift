@@ -45,7 +45,9 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     private var smokeStarted = false
     private var site: StaticSite?
     private let bridgeName = "blueSpherixDesktop"
+    private let myfxbook = DesktopMyfxbookStore.shared
     private var selectedSnapshot: (id: String, url: URL)?
+    private var loginPresented = false
     private let maxSnapshotSize = 12 * 1024 * 1024
     private let maxDemoHistorySize = 2 * 1024 * 1024
 
@@ -152,6 +154,14 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
                 let result = await Self.readDemoHistory(limit: limit)
                 await MainActor.run { replyHandler(result ?? NSNull(), nil) }
             }
+        case "myfxbookStatus":
+            replyFromMyfxbook(replyHandler) { try await self.myfxbook.status() }
+        case "myfxbookSync":
+            replyFromMyfxbook(replyHandler) { try await self.myfxbook.synchronize(force: true) }
+        case "myfxbookSignOut":
+            replyFromMyfxbook(replyHandler) { try await self.myfxbook.signOut() }
+        case "myfxbookSignIn":
+            presentMyfxbookLogin(replyHandler: replyHandler)
         case "selectSnapshot":
             let panel = NSOpenPanel()
             panel.title = "Segui file MT5"
@@ -181,6 +191,66 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
             }
         default:
             replyHandler(nil, "Operazione non disponibile.")
+        }
+    }
+
+    private func replyFromMyfxbook(_ replyHandler: @escaping (Any?, String?) -> Void,
+                                   operation: @escaping () async throws -> String) {
+        Task {
+            do {
+                let result = try await operation()
+                await MainActor.run { replyHandler(result, nil) }
+            } catch {
+                let message = error.localizedDescription
+                await MainActor.run { replyHandler(nil, message) }
+            }
+        }
+    }
+
+    private func presentMyfxbookLogin(replyHandler: @escaping (Any?, String?) -> Void) {
+        guard !loginPresented, let window = webView.window else {
+            replyHandler(nil, "La finestra di accesso non è disponibile.")
+            return
+        }
+        loginPresented = true
+        Task {
+            let savedEmail = await myfxbook.savedEmail()
+            await MainActor.run {
+                let alert = NSAlert()
+                alert.messageText = "Collega Myfxbook"
+                alert.informativeText = "Le credenziali vengono inviate soltanto all’API ufficiale Myfxbook e salvate nel Portachiavi del Mac. Non sono accessibili alla dashboard web."
+                alert.alertStyle = .informational
+                alert.addButton(withTitle: "Collega")
+                alert.addButton(withTitle: "Annulla")
+
+                let email = NSTextField(string: savedEmail)
+                email.placeholderString = "Email Myfxbook"
+                email.maximumNumberOfLines = 1
+                let password = NSSecureTextField()
+                password.placeholderString = "Password Myfxbook"
+                password.maximumNumberOfLines = 1
+                let fields = NSStackView(views: [email, password])
+                fields.orientation = .vertical
+                fields.spacing = 10
+                fields.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 4, right: 0)
+                fields.frame = NSRect(x: 0, y: 0, width: 360, height: 66)
+                alert.accessoryView = fields
+                alert.window.initialFirstResponder = savedEmail.isEmpty ? email : password
+
+                alert.beginSheetModal(for: window) { response in
+                    self.loginPresented = false
+                    guard response == .alertFirstButtonReturn else {
+                        self.replyFromMyfxbook(replyHandler) { try await self.myfxbook.status(cancelled: true) }
+                        return
+                    }
+                    let enteredEmail = email.stringValue
+                    let enteredPassword = password.stringValue
+                    password.stringValue = ""
+                    self.replyFromMyfxbook(replyHandler) {
+                        try await self.myfxbook.signIn(email: enteredEmail, password: enteredPassword)
+                    }
+                }
+            }
         }
     }
 
@@ -276,9 +346,19 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     private static let webBridge = """
     (() => {
       const send = message => window.webkit.messageHandlers.blueSpherixDesktop.postMessage(message);
+      const decode = message => Promise.resolve(send(message)).then(value => {
+        if (typeof value !== 'string') throw new Error('Risposta desktop non valida.');
+        return JSON.parse(value);
+      });
       window.print = () => { void send({ action: 'print' }); };
       window.blueSpherixDesktop = Object.freeze({
-        readDemoHistory: () => send({ action: 'readDemoHistory' })
+        readDemoHistory: () => send({ action: 'readDemoHistory' }),
+        myfxbook: Object.freeze({
+          status: () => decode({ action: 'myfxbookStatus' }),
+          signIn: () => decode({ action: 'myfxbookSignIn' }),
+          sync: () => decode({ action: 'myfxbookSync' }),
+          signOut: () => decode({ action: 'myfxbookSignOut' })
+        })
       });
       if (typeof window.showOpenFilePicker === 'function') return;
       window.showOpenFilePicker = async () => {
@@ -309,6 +389,9 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     };
     assert(isSecureContext && typeof crypto.randomUUID === 'function', 'Secure context unavailable');
     assert(typeof blueSpherixDesktop?.readDemoHistory === 'function', 'Demo trade sync unavailable');
+    assert(typeof blueSpherixDesktop?.myfxbook?.status === 'function', 'Myfxbook bridge unavailable');
+    const myfxbook = await blueSpherixDesktop.myfxbook.status();
+    assert(myfxbook.available === true && Array.isArray(myfxbook.snapshots), 'Invalid Myfxbook bridge state');
     assert(typeof showOpenFilePicker === 'function', 'MT5 file picker unavailable');
     assert(!!document.createElement('canvas').getContext('webgl2'), 'WebGL 2 unavailable');
     const ledger = await (await fetch('./api/v1/demo/accounts.json')).json();

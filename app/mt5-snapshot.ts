@@ -17,6 +17,8 @@ type Deal = {
 type Position = { id: string; symbol: string; side: "buy" | "sell"; magic: string; volume: number; profit: number };
 type Order = { id: string; symbol: string; type: string; magic: string; time: string; volume: number; price: number };
 type SnapshotData = {
+  provider?: "mt5" | "myfxbook";
+  sourceId?: string;
   account: string;
   currency: string;
   balance: number;
@@ -39,6 +41,7 @@ export type Mt5Snapshot = SnapshotData & ({ version: 1 } | {
 export const MAX_MT5_SNAPSHOT = 12 * 1024 * 1024;
 
 export function mt5AccountKey(snapshot: Mt5Snapshot) {
+  if (snapshot.sourceId) return `${snapshot.provider ?? "mt5"}:${snapshot.sourceId}`;
   return snapshot.version === 2 ? snapshot.accountId : JSON.stringify([snapshot.account, snapshot.currency]);
 }
 
@@ -52,6 +55,8 @@ export function readMt5Snapshot(text: string): Mt5Snapshot {
   if (text.length > MAX_MT5_SNAPSHOT) throw Error("Lo snapshot supera 12 MB.");
   const data = JSON.parse(text) as Mt5Snapshot;
   if (!data || ![1, 2].includes(data.version) || !isText(data.account) || typeof data.currency !== "string" || !/^[A-Z]{3,12}$/.test(data.currency)
+    || (data.provider !== undefined && !["mt5", "myfxbook"].includes(data.provider))
+    || (data.sourceId !== undefined && !/^[a-f0-9]{64}$/.test(data.sourceId))
     || !isUtc(data.capturedAt) || !isUtc(data.historyFrom) || Date.parse(data.capturedAt) < Date.parse(data.historyFrom)
     || ![data.balance, data.equity].every(Number.isFinite)
     || !data.pipSizes || typeof data.pipSizes !== "object" || Array.isArray(data.pipSizes)
@@ -142,6 +147,9 @@ export function completedPositions(snapshot: Mt5Snapshot) {
 }
 
 export function mt5AccountKind(snapshot: Mt5Snapshot) {
+  if (snapshot.provider === "myfxbook") return "Myfxbook";
   if (snapshot.version === 1 || snapshot.kind === "unknown") return "Tipo non disponibile";
   return { real: "Reale", demo: "Demo MT5", contest: "Contest MT5" }[snapshot.kind];
 }
+
+export const accountProvider = (snapshot: Mt5Snapshot) => snapshot.provider === "myfxbook" ? "Myfxbook" : "MetaTrader 5";

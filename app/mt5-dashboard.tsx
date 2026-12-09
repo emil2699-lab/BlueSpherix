@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Mt5Accounts } from "./mt5-accounts";
 import { Mt5Operations } from "./mt5-monitor";
-import { completedPositions, mt5AccountKey, mt5AccountKind, type Mt5Snapshot } from "./mt5-snapshot";
+import { accountProvider, completedPositions, mt5AccountKey, mt5AccountKind, type Mt5Snapshot } from "./mt5-snapshot";
 import { valueSign } from "./value-sign";
 
 const number = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -11,8 +11,8 @@ const date = new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "
 const money = (value: number, currency: string) => `${number.format(value)} ${currency}`;
 const titles: Record<string, { title: string; caption: string }> = {
   overview: { title: "Oggi.", caption: "Saldo, equity e posizioni dell’ultima rilevazione." },
-  analytics: { title: "Analisi.", caption: "Risultati delle posizioni chiuse riconciliate dallo storico MT5." },
-  positions: { title: "Operazioni.", caption: "Posizioni, ordini e movimenti letti dal terminale." },
+  analytics: { title: "Analisi.", caption: "Risultati delle posizioni chiuse riconciliate dalla sorgente collegata." },
+  positions: { title: "Operazioni.", caption: "Posizioni, ordini e movimenti disponibili in sola lettura." },
   risk: { title: "Rischio.", caption: "Margine ed esposizione rilevati sul conto." },
 };
 
@@ -41,7 +41,7 @@ export function Mt5Portfolio({ mt5, goTo, onDemo }: { mt5: Mt5Accounts; goTo: (v
     totals.set(account.currency, group);
   }
   return <div className="portfolio-view">
-    <section className="welcome"><div><p className="date-line">Conti collegati</p><h1>Portafoglio.</h1><p>Conti MT5 importati o sincronizzati su questo browser.</p></div>
+    <section className="welcome"><div><p className="date-line">Conti collegati</p><h1>Portafoglio.</h1><p>Conti Myfxbook e MT5 disponibili in BlueSpherix.</p></div>
       <button type="button" className="portfolio-export" onClick={() => goTo("mt5")}>Conti e sincronizzazione</button>
     </section>
     <div className="portfolio-toolbar">
@@ -75,7 +75,7 @@ export function Mt5Portfolio({ mt5, goTo, onDemo }: { mt5: Mt5Accounts; goTo: (v
         })}
       </section>
     </> : <section className="glass-card performance-report">
-      <p role="status">{mt5.ready ? "Nessun conto MT5 corrisponde al filtro." : "Caricamento conti…"}</p>
+      <p role="status">{mt5.ready ? "Nessun conto collegato corrisponde al filtro." : "Caricamento conti…"}</p>
       {mt5.ready && <button type="button" className="text-action" onClick={() => goTo("mt5")}>Collega o importa un conto</button>}
     </section>}
   </div>;
@@ -114,7 +114,7 @@ export function Mt5AccountView({ view, mt5, goTo }: { view: string; mt5: Mt5Acco
   const synced = mt5.sync.state === "live" && mt5.sync.account === id;
   const floating = account.equity - account.balance;
   return <div id={view === "overview" ? "overview" : undefined} className="market-tools-view">
-    <section className="welcome"><div><p className="date-line">MetaTrader 5 · {mt5AccountKind(account)}</p><h1>{page.title}</h1><p>{page.caption}</p></div>
+    <section className="welcome"><div><p className="date-line">{accountProvider(account)} · {mt5AccountKind(account)}</p><h1>{page.title}</h1><p>{page.caption}</p></div>
       <button type="button" className="portfolio-export" onClick={() => goTo("mt5")}>Conti e sincronizzazione</button>
     </section>
     <section className="glass-card performance-report" aria-label="Conto attivo">
