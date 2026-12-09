@@ -7,23 +7,11 @@
     <key>CFBundleName</key><string>BlueSpherix</string>
     <key>CFBundleDisplayName</key><string>BlueSpherix</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>3.1.0</string>
-    <key>CFBundleVersion</key><string>5</string>
+    <key>CFBundleShortVersionString</key><string>3.0.0</string>
+    <key>CFBundleVersion</key><string>4</string>
     <key>CFBundleIconFile</key><string>BlueSpherix</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>SUFeedURL</key>
-    <string>https://github.com/emil2699-lab/BlueSpherix/releases/latest/download/appcast.xml</string>
-    <key>SUPublicEDKey</key>
-    <string>Z2Tz2822ugK7syNxy5UmvWw3ivql0ASnM7zjlgodC4s=</string>
-    <key>SUEnableAutomaticChecks</key><true/>
-    <key>SUAutomaticallyUpdate</key><true/>
-    <key>SUAllowsAutomaticUpdates</key><true/>
-    <key>SUScheduledCheckInterval</key><integer>86400</integer>
-    <key>SUVerifyUpdateBeforeExtraction</key><true/>
-    <key>SURequireSignedFeed</key><true/>
-    <key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
-    <key>SUEnableSystemProfiling</key><false/>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
