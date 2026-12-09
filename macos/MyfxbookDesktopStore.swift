@@ -150,7 +150,7 @@ actor DesktopMyfxbookStore {
     }
 }
 
-private struct DesktopMyfxbookResponse: Codable {
+private struct DesktopMyfxbookResponse: Encodable {
     let available: Bool
     let signedIn: Bool
     let cancelled: Bool?
@@ -158,7 +158,7 @@ private struct DesktopMyfxbookResponse: Codable {
     let snapshots: [DesktopSnapshot]
 }
 
-private struct DesktopSnapshot: Codable {
+private struct DesktopSnapshot: Encodable {
     let version = 1
     let provider = "myfxbook"
     let sourceId: String
@@ -264,7 +264,7 @@ private struct DesktopSnapshot: Codable {
     }
 }
 
-private struct DesktopDeal: Codable {
+private struct DesktopDeal: Encodable {
     let id: String
     let position: String
     let symbol: String
@@ -280,7 +280,7 @@ private struct DesktopDeal: Codable {
     let fee: Double
 }
 
-private struct DesktopPosition: Codable {
+private struct DesktopPosition: Encodable {
     let id: String
     let symbol: String
     let side: String
