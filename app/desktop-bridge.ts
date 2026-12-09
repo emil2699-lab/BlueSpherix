@@ -9,7 +9,6 @@ export type DesktopMyfxbookState = {
 };
 
 export type DesktopBridge = {
-  readDemoHistory?: () => Promise<{ content: string; source: "network" | "cache" } | null>;
   myfxbook?: {
     status: () => Promise<DesktopMyfxbookState>;
     signIn: () => Promise<DesktopMyfxbookState>;

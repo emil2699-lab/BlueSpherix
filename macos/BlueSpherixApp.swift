@@ -49,7 +49,6 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     private var selectedSnapshot: (id: String, url: URL)?
     private var loginPresented = false
     private let maxSnapshotSize = 12 * 1024 * 1024
-    private let maxDemoHistorySize = 2 * 1024 * 1024
 
     private(set) lazy var webView: WKWebView = {
         let configuration = WKWebViewConfiguration()
@@ -148,12 +147,6 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
                 operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
             }
             replyHandler(nil, nil)
-        case "readDemoHistory":
-            let limit = maxDemoHistorySize
-            Task.detached(priority: .utility) {
-                let result = await Self.readDemoHistory(limit: limit)
-                await MainActor.run { replyHandler(result ?? NSNull(), nil) }
-            }
         case "myfxbookStatus":
             replyFromMyfxbook(replyHandler) { try await self.myfxbook.status() }
         case "myfxbookSync":
@@ -269,49 +262,6 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
         return ["revision": revision, "modified": modified.timeIntervalSince1970 * 1000, "content": content]
     }
 
-    private nonisolated static let demoHistoryURL = URL(
-        string: "https://emil2699-lab.github.io/BlueSpherix/api/v1/demo/trades.json"
-    )!
-
-    private nonisolated static func demoHistoryCache() throws -> URL {
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                  appropriateFor: nil, create: true)
-        let folder = support.appendingPathComponent("BlueSpherix", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appendingPathComponent("demo-closed-trades.json")
-    }
-
-    private nonisolated static func validDemoHistory(_ data: Data, limit: Int) -> Bool {
-        guard !data.isEmpty, data.count <= limit,
-              let value = try? JSONSerialization.jsonObject(with: data),
-              let root = value as? [String: Any],
-              root["currency"] as? String == "USD",
-              let trades = root["trades"] as? [[String: Any]], !trades.isEmpty, trades.count <= 5000 else { return false }
-        return true
-    }
-
-    private nonisolated static func demoHistoryResult(_ data: Data, source: String) -> [String: Any]? {
-        guard let content = String(data: data, encoding: .utf8) else { return nil }
-        return ["content": content, "source": source]
-    }
-
-    private nonisolated static func readDemoHistory(limit: Int) async -> [String: Any]? {
-        do {
-            var request = URLRequest(url: demoHistoryURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  validDemoHistory(data, limit: limit) else { throw CocoaError(.fileReadCorruptFile) }
-            let cache = try demoHistoryCache()
-            try data.write(to: cache, options: [.atomic])
-            return demoHistoryResult(data, source: "network")
-        } catch {
-            guard let cache = try? demoHistoryCache(), let data = try? Data(contentsOf: cache),
-                  validDemoHistory(data, limit: limit) else { return nil }
-            return demoHistoryResult(data, source: "cache")
-        }
-    }
-
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { fail(error.localizedDescription) }
     }
@@ -352,7 +302,6 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
       });
       window.print = () => { void send({ action: 'print' }); };
       window.blueSpherixDesktop = Object.freeze({
-        readDemoHistory: () => send({ action: 'readDemoHistory' }),
         myfxbook: Object.freeze({
           status: () => decode({ action: 'myfxbookStatus' }),
           signIn: () => decode({ action: 'myfxbookSignIn' }),
@@ -388,7 +337,6 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
       throw new Error(message);
     };
     assert(isSecureContext && typeof crypto.randomUUID === 'function', 'Secure context unavailable');
-    assert(typeof blueSpherixDesktop?.readDemoHistory === 'function', 'Demo trade sync unavailable');
     assert(typeof blueSpherixDesktop?.myfxbook?.status === 'function', 'Myfxbook bridge unavailable');
     const myfxbook = await blueSpherixDesktop.myfxbook.status();
     assert(myfxbook.available === true && Array.isArray(myfxbook.snapshots), 'Invalid Myfxbook bridge state');
