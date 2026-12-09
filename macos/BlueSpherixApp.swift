@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -6,6 +7,15 @@ import WebKit
 @main
 struct BlueSpherixApp: App {
     @StateObject private var dashboard = Dashboard()
+    private let updaterController: SPUStandardUpdaterController
+
+    init() {
+        updaterController = SPUStandardUpdaterController(
+            startingUpdater: !CommandLine.arguments.contains("--smoke-test"),
+            updaterDelegate: nil,
+            userDriverDelegate: nil
+        )
+    }
 
     var body: some Scene {
         Window("BlueSpherix", id: "dashboard") {
@@ -23,6 +33,11 @@ struct BlueSpherixApp: App {
         }
         .defaultSize(width: 1440, height: 930)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Controlla aggiornamenti…") {
+                    updaterController.checkForUpdates(nil)
+                }
+            }
             CommandGroup(after: .toolbar) {
                 Button("Ricarica dashboard") { dashboard.webView.reload() }
                     .keyboardShortcut("r", modifiers: .command)
