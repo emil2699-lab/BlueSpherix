@@ -2,10 +2,10 @@
 
 Questa è la fonte di verità per lo stato funzionale dell'app BlueSpherix per macOS. La release 3 integra la dashboard originale in un contenitore macOS nativo: WebKit rende l'interfaccia locale, mentre accesso, API Myfxbook, Portachiavi e cache cifrata restano nel livello Swift. Prima di pianificare altro lavoro non è necessario riesaminare tutto il progetto: si controllano soltanto le righe non completate e quelle coinvolte dalla modifica corrente.
 
-Ultima verifica locale: 9 dicembre 2026<br>
-Versione in verifica: `macos-3.0.0`<br>
-Checkpoint di integrazione: `60b3fac`<br>
-Verifica macOS universale: in attesa della pipeline su macOS
+Ultima verifica completa: 9 dicembre 2026<br>
+Versione verificata: `macos-3.0.0`<br>
+Commit verificato: `6ed48a5`<br>
+Verifica macOS universale: Apple Silicon e Intel, firma ad hoc e smoke test WebKit superati
 
 ## Legenda
 
