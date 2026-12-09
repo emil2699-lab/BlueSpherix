@@ -47,6 +47,20 @@ const loadAccounts = () => archive<Mt5Snapshot[]>("readonly", (store, done) => {
   request.onsuccess = () => done(request.result);
 });
 
+const pruneArchivedMyfxbook = (currentIDs: ReadonlySet<string>) => archive<void>("readwrite", (store, done) => {
+  const request = store.openCursor();
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) {
+      done();
+      return;
+    }
+    const value = cursor.value as Partial<Mt5Snapshot> | null;
+    if (value?.provider === "myfxbook" && !currentIDs.has(String(cursor.primaryKey))) cursor.delete();
+    cursor.continue();
+  };
+});
+
 function keepLatest(snapshot: Mt5Snapshot, signal?: AbortSignal) {
   const id = mt5AccountKey(snapshot);
   return archive<Mt5Snapshot>("readwrite", (store, done) => {
@@ -164,6 +178,11 @@ export function useMt5Accounts() {
     for (const snapshot of snapshots) {
       if (snapshot.provider !== "myfxbook") throw Error("Il bridge Myfxbook ha restituito una sorgente non valida.");
       await save(snapshot);
+    }
+    try {
+      await pruneArchivedMyfxbook(currentIDs);
+    } catch {
+      setArchiveError("Pulizia dei conti Myfxbook non più disponibili non riuscita.");
     }
     setAccounts(current => current.filter(account => account.provider !== "myfxbook" || currentIDs.has(mt5AccountKey(account))));
     if (chooseFirst && snapshots[0]) select(mt5AccountKey(snapshots[0]));
@@ -379,13 +398,10 @@ export function useMt5Accounts() {
     setMyfxbook(current => ({ ...current, busy: true, error: "" }));
     try {
       const state = await bridge.signOut();
-      const ids = accounts.filter(account => account.provider === "myfxbook").map(mt5AccountKey);
-      for (const id of ids) {
-        try {
-          await archive<void>("readwrite", (store, done) => { store.delete(id); done(); });
-        } catch {
-          setArchiveError("Pulizia dell’archivio locale non riuscita.");
-        }
+      try {
+        await pruneArchivedMyfxbook(new Set());
+      } catch {
+        setArchiveError("Pulizia dell’archivio locale non riuscita.");
       }
       setAccounts(current => current.filter(account => account.provider !== "myfxbook"));
       if (active?.provider === "myfxbook") select("");

@@ -1,10 +1,11 @@
 # Parità Myfxbook dell'app macOS
 
-Questa è la fonte di verità per lo stato funzionale dell'app nativa BlueSpherix per macOS. Prima di pianificare altro lavoro non è necessario riesaminare tutto il progetto: si controllano soltanto le righe non completate e quelle coinvolte dalla modifica corrente.
+Questa è la fonte di verità per lo stato funzionale dell'app BlueSpherix per macOS. La release 3 integra la dashboard originale in un contenitore macOS nativo: WebKit rende l'interfaccia locale, mentre accesso, API Myfxbook, Portachiavi e cache cifrata restano nel livello Swift. Prima di pianificare altro lavoro non è necessario riesaminare tutto il progetto: si controllano soltanto le righe non completate e quelle coinvolte dalla modifica corrente.
 
-Ultima verifica completa: 8 dicembre 2026  
-Versione verificata: `macos-2.0.0`  
-Commit verificato: `fb2b4a0`
+Ultima verifica locale: 9 dicembre 2026<br>
+Versione in verifica: `macos-3.0.0`<br>
+Checkpoint di integrazione: `60b3fac`<br>
+Verifica macOS universale: in attesa della pipeline su macOS
 
 ## Legenda
 
@@ -16,16 +17,18 @@ Commit verificato: `fb2b4a0`
 
 ## Autonomia, accesso e aggiornamento
 
-- [x] App macOS realmente nativa in SwiftUI, senza dashboard WebKit incorporata.
+- [x] Contenitore macOS nativo con la dashboard BlueSpherix originale incorporata e servita solo da loopback.
+- [x] Content Security Policy, navigazione esterna bloccata e bridge disponibile soltanto al frame principale locale.
 - [x] Accesso diretto all'API ufficiale Myfxbook.
 - [x] Credenziali e sessione conservate nel Portachiavi macOS.
 - [x] Cache del portafoglio cifrata con AES-GCM.
+- [x] Email, password, token, numero conto, ticket e URL privati esclusi dal livello web e dai suoi archivi.
 - [x] Sincronizzazione automatica ogni 15 minuti mentre l'app è aperta.
 - [x] Sincronizzazione quando l'app torna in primo piano.
-- [x] Aggiornamento manuale immediato con `Aggiorna ora` o `Cmd-R`.
+- [x] Aggiornamento manuale immediato con `Aggiorna ora`.
 - [x] Nuovo accesso automatico quando scade la sessione.
 - [x] Utilizzo offline dell'ultima istantanea valida.
-- [x] Notifiche macOS per nuove operazioni chiuse.
+- [ ] Notifiche macOS per nuove operazioni chiuse.
 - [x] Aggiornamenti dei dati indipendenti da Codex, Notion e GitHub Pages.
 - [x] Aggiornamenti dell'eseguibile manuali tramite GitHub Releases.
 - [ ] Gestione configurabile della frequenza di sincronizzazione.
@@ -35,12 +38,12 @@ Commit verificato: `fb2b4a0`
 
 - [x] Elenco di tutti i conti restituiti da `get-my-accounts`.
 - [x] Selezione di un singolo conto o vista aggregata.
-- [x] Nome, broker/server, valuta e stato demo/reale.
-- [x] Balance, equity, profitto, depositi, prelievi e interesse.
-- [x] Gain, gain assoluto, rendimento giornaliero e mensile.
-- [x] Drawdown, profit factor, commissioni e pips dichiarati da Myfxbook.
-- [x] Data di creazione, primo trade e ultimo aggiornamento acquisiti.
-- [~] Dettaglio conto: i dati sono acquisiti, ma non tutti sono ancora mostrati nell'interfaccia.
+- [~] Nome pubblico generico e valuta; broker, server, numero e nome Myfxbook sono intenzionalmente esclusi dal livello web.
+- [~] Balance ed equity disponibili; profitto, depositi, prelievi e interesse del conto non sono ancora trasferiti alla dashboard.
+- [ ] Gain, gain assoluto, rendimento giornaliero e mensile nella dashboard collegata.
+- [~] Commissioni e pips sono conservati per trade; drawdown e profit factor dichiarati non sono ancora trasferiti.
+- [~] Ultimo aggiornamento esposto; data di creazione e primo trade non sono ancora trasferiti.
+- [~] Dettaglio conto limitato ai campi de-identificati del contratto snapshot.
 - [ ] Conti osservati tramite `get-watched-accounts`.
 - [!] Aggiunta, verifica e modifica di un conto Myfxbook: non esposte dall'API ufficiale.
 - [!] Permessi di condivisione e link privati revocabili: non esposti dall'API ufficiale.
@@ -51,7 +54,7 @@ Commit verificato: `fb2b4a0`
 - [x] Storico chiuso tramite `get-history`.
 - [x] Fusione locale cifrata delle operazioni già viste.
 - [x] Ricerca per strumento e direzione.
-- [x] Apertura, chiusura, direzione, volume, prezzi, SL, TP, pips, profitto, swap/interesse e commissione acquisiti.
+- [~] Apertura, chiusura, direzione, volume, prezzi, pips, profitto, swap/interesse e commissione trasferiti; SL e TP non sono ancora nel contratto web.
 - [x] Separazione tra operazioni aperte e chiuse.
 - [~] Storico completo: l'API restituisce soltanto le ultime 50 transazioni; l'app accumula quelle osservate dopo il primo accesso, ma non può recuperare automaticamente quelle precedenti.
 - [~] Dettaglio dell'operazione: i campi sono acquisiti, ma la tabella non li espone ancora tutti.
@@ -63,8 +66,8 @@ Commit verificato: `fb2b4a0`
 
 ## Grafici e rendimento
 
-- [x] Serie giornaliera tramite `get-data-daily`.
-- [x] Grafico nativo di balance ed equity.
+- [~] Serie giornaliera acquisita dal client nativo, ma non ancora trasferita alla dashboard incorporata.
+- [ ] Grafico live di balance ed equity per il conto Myfxbook collegato.
 - [x] Aggregazione multi-conto.
 - [x] Drawdown ricostruito dai punti giornalieri.
 - [ ] Guadagno giornaliero tramite `get-daily-gain`.
@@ -73,7 +76,7 @@ Commit verificato: `fb2b4a0`
 - [ ] Grafici separati per crescita, profitto, pips, lotti e floating P/L.
 - [ ] Zoom, selezione dell'intervallo e tooltip comparativi avanzati.
 - [ ] Confronto grafico fra più conti selezionati.
-- [-] Immagine `get-custom-widget`: sostituita da grafici SwiftUI nativi; resta possibile aggiungere un generatore di widget esportabili.
+- [ ] Immagine `get-custom-widget` o generatore di widget esportabili.
 
 ## Statistiche e analisi
 
@@ -144,8 +147,8 @@ Queste voci non devono essere presentate come completate finché non viene scelt
 
 ## Esperienza nativa BlueSpherix
 
-- [x] Tema chiaro, scuro e automatico.
-- [x] Materiale vetro BlueSpherix nativo e interattivo.
+- [x] Tema chiaro e scuro della dashboard originale con preferenza persistente.
+- [x] Materiale vetro BlueSpherix originale e interattivo.
 - [x] Sidebar comprimibile.
 - [x] Modalità privacy persistente.
 - [x] Supporto Apple Silicon e Intel.

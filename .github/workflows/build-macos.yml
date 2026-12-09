@@ -49,7 +49,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "BlueSpherix per macOS ${GITHUB_REF_NAME#macos-}" --notes-file - \
             BlueSpherix-macOS.zip BlueSpherix-macOS.zip.sha256 <<'NOTES'
-          App SwiftUI nativa universale per Apple Silicon e Intel con macOS 15 o successivo.
+          App universale per Apple Silicon e Intel con macOS 15 o successivo. Include la dashboard originale
+          BlueSpherix in un contenitore macOS nativo con collegamento Myfxbook protetto.
 
           Scarica `BlueSpherix-macOS.zip`, estrai `BlueSpherix.app` e spostala in **Applicazioni**.
           La firma è ad hoc. Se macOS chiede conferma, apri **Impostazioni di Sistema → Privacy e sicurezza**.

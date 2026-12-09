@@ -118,7 +118,7 @@ actor DesktopMyfxbookStore {
 
     private func response(cancelled: Bool = false) throws -> String {
         let salt = try identitySalt()
-        let snapshots = snapshot.accounts.enumerated().map { index, value in
+        let snapshots = snapshot.accounts.enumerated().compactMap { index, value in
             DesktopSnapshot(accountData: value, index: index, capturedAt: snapshot.syncedAt, salt: salt)
         }
         let value = DesktopMyfxbookResponse(
@@ -172,32 +172,39 @@ private struct DesktopSnapshot: Codable {
     let deals: [DesktopDeal]
     let positions: [DesktopPosition]
 
-    init(accountData: AccountData, index: Int, capturedAt date: Date, salt: Data) {
-        let sourceSeed = salt + Data(String(accountData.account.id).utf8)
+    init?(accountData: AccountData, index: Int, capturedAt date: Date, salt: Data) {
+        let normalizedCurrency = accountData.account.currency.uppercased()
+        guard accountData.account.balance.isFinite, accountData.account.equity.isFinite,
+              normalizedCurrency.range(of: "^[A-Z]{3,12}$", options: .regularExpression) != nil else { return nil }
+        var sourceSeed = salt
+        sourceSeed.append(Data(String(accountData.account.id).utf8))
         sourceId = SHA256.hash(data: sourceSeed).map { String(format: "%02x", $0) }.joined()
         account = "Conto Myfxbook \(index + 1)"
-        currency = accountData.account.currency.uppercased()
+        currency = normalizedCurrency
         balance = accountData.account.balance
         equity = accountData.account.equity
-        capturedAt = DesktopMyfxbookStore.iso8601(date)
 
         var convertedDeals: [DesktopDeal] = []
         var convertedPips: [String: Double] = [:]
         var earliest: String?
+        var latest = DesktopMyfxbookStore.iso8601(date)
         for trade in accountData.closedTrades {
             guard let opened = Self.timestamp(trade.openTime), let closed = Self.timestamp(trade.closeTime),
-                  opened <= closed, let side = Self.side(trade.action) else { continue }
+                  opened <= closed, let side = Self.side(trade.action), Self.validSymbol(trade.symbol),
+                  Self.positive(trade.size), Self.finite(trade.openPrice, trade.closePrice, trade.profit,
+                                                        trade.commission, trade.interest, trade.pips) else { continue }
             earliest = min(earliest ?? opened, opened)
-            let position = Self.numericID("position|\(trade.id)")
+            latest = max(latest, closed)
+            let position = Self.numericID("position|\(trade.id)", salt: salt)
             convertedDeals.append(DesktopDeal(
-                id: Self.numericID("entry|\(trade.id)"), position: position, symbol: trade.symbol,
+                id: Self.numericID("entry|\(trade.id)", salt: salt), position: position, symbol: trade.symbol,
                 entry: "in", side: side, time: opened, magic: "0", price: trade.openPrice,
-                volume: max(0, trade.size), profit: 0, commission: 0, swap: 0, fee: 0
+                volume: trade.size, profit: 0, commission: 0, swap: 0, fee: 0
             ))
             convertedDeals.append(DesktopDeal(
-                id: Self.numericID("exit|\(trade.id)"), position: position, symbol: trade.symbol,
+                id: Self.numericID("exit|\(trade.id)", salt: salt), position: position, symbol: trade.symbol,
                 entry: "out", side: side == "buy" ? "sell" : "buy", time: closed, magic: "0",
-                price: trade.closePrice, volume: max(0, trade.size), profit: trade.profit,
+                price: trade.closePrice, volume: trade.size, profit: trade.profit,
                 commission: trade.commission, swap: trade.interest, fee: 0
             ))
             let pip = abs(trade.pips) > 0 ? abs(trade.closePrice - trade.openPrice) / abs(trade.pips) : 0
@@ -207,14 +214,19 @@ private struct DesktopSnapshot: Codable {
         pipSizes = convertedPips
 
         positions = accountData.openTrades.compactMap { trade in
-            guard let side = Self.side(trade.action) else { return nil }
-            if let opened = Self.timestamp(trade.openTime) { earliest = min(earliest ?? opened, opened) }
+            guard let side = Self.side(trade.action), Self.validSymbol(trade.symbol),
+                  Self.positive(trade.size), Self.finite(trade.profit) else { return nil }
+            if let opened = Self.timestamp(trade.openTime) {
+                earliest = min(earliest ?? opened, opened)
+                latest = max(latest, opened)
+            }
             return DesktopPosition(
-                id: Self.numericID("open|\(trade.id)"), symbol: trade.symbol, side: side,
-                magic: String(trade.magic), volume: max(0, trade.size), profit: trade.profit
+                id: Self.numericID("open|\(trade.id)", salt: salt), symbol: trade.symbol, side: side,
+                magic: String(trade.magic), volume: trade.size, profit: trade.profit
             )
         }
-        historyFrom = earliest ?? capturedAt
+        capturedAt = latest
+        historyFrom = earliest ?? latest
     }
 
     private static func side(_ value: String) -> String? {
@@ -223,6 +235,10 @@ private struct DesktopSnapshot: Codable {
         if normalized.contains("sell") { return "sell" }
         return nil
     }
+
+    private static func finite(_ values: Double...) -> Bool { values.allSatisfy(\.isFinite) }
+    private static func positive(_ value: Double) -> Bool { value.isFinite && value > 0 }
+    private static func validSymbol(_ value: String) -> Bool { !value.isEmpty && value.count <= 100 }
 
     private static func timestamp(_ value: String) -> String? {
         let iso = ISO8601DateFormatter()
@@ -238,8 +254,10 @@ private struct DesktopSnapshot: Codable {
         return nil
     }
 
-    private static func numericID(_ value: String) -> String {
-        let digest = SHA256.hash(data: Data(value.utf8))
+    private static func numericID(_ value: String, salt: Data) -> String {
+        var source = salt
+        source.append(Data(value.utf8))
+        let digest = SHA256.hash(data: source)
         var number: UInt64 = 0
         for byte in digest.prefix(8) { number = (number << 8) | UInt64(byte) }
         return String(number % 9_000_000_000_000_000_000 + 1)

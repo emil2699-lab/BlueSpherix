@@ -6,13 +6,13 @@ Public preview: `https://emil2699-lab.github.io/BlueSpherix/`
 
 ## macOS
 
-Download `BlueSpherix-macOS.zip` from [GitHub Releases](https://github.com/emil2699-lab/BlueSpherix/releases), extract it and move `BlueSpherix.app` to Applications. The native SwiftUI universal app supports Apple Silicon and Intel with macOS 15 or later. The download uses an ad hoc signature. macOS may ask you to allow the app on first launch in **System Settings → Privacy & Security**.
+Download `BlueSpherix-macOS.zip` from [GitHub Releases](https://github.com/emil2699-lab/BlueSpherix/releases), extract it and move `BlueSpherix.app` to Applications. The universal macOS app supports Apple Silicon and Intel with macOS 15 or later. The download uses an ad hoc signature. macOS may ask you to allow the app on first launch in **System Settings → Privacy & Security**.
 
 The macOS app connects directly to the official Myfxbook API and refreshes the account data every 15 minutes while it is open and whenever it returns to the foreground. Data updates do not require reinstalling the app; interface and executable updates remain manual through GitHub Releases. If the Mac is offline, BlueSpherix keeps the last encrypted snapshot.
 
-The interface, charts, themes and glass renderer are native SwiftUI components; the release does not embed the web dashboard or a local server. Myfxbook credentials and the session are stored in the macOS Keychain, while the last portfolio snapshot is encrypted locally.
+The app packages the original BlueSpherix dashboard in a native SwiftUI/WebKit shell and serves that immutable bundle from a loopback-only origin. A native bridge performs Myfxbook authentication and synchronization. Email, password, session token, raw account identifiers and broker tickets never enter the web dashboard, IndexedDB, exports or logs. Credentials and session are stored in the macOS Keychain; the last portfolio snapshot is encrypted locally. The embedded site is restricted by a Content Security Policy and receives only de-identified account snapshots.
 
-To build a universal archive from the source on a Mac with Xcode Command Line Tools, run `./macos/build.sh`. The archive appears at `dist/macos/BlueSpherix-macOS.zip`. The build script compiles both architectures, signs the bundle ad hoc and runs the native smoke test.
+To build a universal archive from the source on a Mac with Xcode Command Line Tools, run `./macos/build.sh`. Use `./macos/build.sh --test` to launch the packaged app and run its WebKit smoke test. The archive appears at `dist/macos/BlueSpherix-macOS.zip`; the build compiles both architectures and signs the bundle ad hoc.
 
 See the [macOS Myfxbook parity checklist](docs/macos-myfxbook-parity.md) for the exact implemented, partial and pending feature status.
 

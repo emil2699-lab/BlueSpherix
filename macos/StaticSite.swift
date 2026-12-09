@@ -15,6 +15,22 @@ final class StaticSite {
         "svg": "image/svg+xml", "png": "image/png", "ico": "image/x-icon",
         "jpg": "image/jpeg", "webp": "image/webp", "woff2": "font/woff2",
     ]
+    private static let contentSecurityPolicy = [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "frame-ancestors 'none'",
+        "form-action 'self'",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "media-src 'self' blob:",
+        "worker-src 'self' blob:",
+        "manifest-src 'self'",
+        "connect-src 'self' http://127.0.0.1:8765 https://api.frankfurter.dev https://www.bea.gov",
+    ].joined(separator: "; ")
 
     private let root: URL
     private let listener: NWListener
@@ -112,7 +128,10 @@ final class StaticSite {
         let cache = immutable ? "public, max-age=31536000, immutable" : "no-cache"
         let headers = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\n"
             + "Connection: close\r\nCache-Control: \(cache)\r\nX-Content-Type-Options: nosniff\r\n"
-            + "Cross-Origin-Resource-Policy: same-origin\r\n\r\n"
+            + "Content-Security-Policy: \(Self.contentSecurityPolicy)\r\n"
+            + "Cross-Origin-Resource-Policy: same-origin\r\nReferrer-Policy: no-referrer\r\n"
+            + "Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()\r\n"
+            + "X-Frame-Options: DENY\r\n\r\n"
         var response = Data(headers.utf8)
         if !head { response.append(bytes) }
         connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })

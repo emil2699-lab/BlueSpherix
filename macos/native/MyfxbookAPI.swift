@@ -13,7 +13,7 @@ actor MyfxbookAPI {
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.httpAdditionalHeaders = [
             "Accept": "application/json",
-            "User-Agent": "BlueSpherix-macOS/2.0"
+            "User-Agent": "BlueSpherix-macOS/3.0"
         ]
         session = URLSession(configuration: configuration)
     }
