@@ -100,8 +100,8 @@ export default function Operations() {
 
   const download = () => {
     const rows = filter === "Pendenti"
-      ? [["Storico da Notion — orari del rendiconto"], ["ID", "Strumento", "Tipo", "Volume", "Prezzo previsto", "Mercato", "SL", "TP", "Scadenza", "Rischio USD", "Setup"], ...visiblePending.map((order) => [order.id, order.symbol, order.type, order.volume, order.trigger, order.current, order.stopLoss, order.takeProfit, order.expiry, order.riskUsd, order.setup])]
-      : [["Storico da Notion — orari del rendiconto"], ["ID pubblico", "Apertura", "Chiusura", "Strumento", "Direzione", "Volume", "Ingresso", "Corrente", "Uscita", "Lordo USD", "Commissioni", "Swap", "Fee", "Netto USD", "Rischio USD", "Stato", "Setup"], ...visibleTrades.map((trade) => [trade.id, statementTime(trade.openedAt), statementTime(trade.closedAt), trade.symbol, trade.side, trade.volume, trade.entry, trade.current ?? "", trade.exit ?? "", trade.grossPnl, trade.commission, trade.swap, trade.fee, trade.result, trade.riskUsd, trade.status, trade.setup])];
+      ? [["Registro dimostrativo — orari del rendiconto"], ["ID", "Strumento", "Tipo", "Volume", "Prezzo previsto", "Mercato", "SL", "TP", "Scadenza", "Rischio USD", "Setup"], ...visiblePending.map((order) => [order.id, order.symbol, order.type, order.volume, order.trigger, order.current, order.stopLoss, order.takeProfit, order.expiry, order.riskUsd, order.setup])]
+      : [["Registro dimostrativo — orari del rendiconto"], ["ID pubblico", "Apertura", "Chiusura", "Strumento", "Direzione", "Volume", "Ingresso", "Corrente", "Uscita", "Lordo USD", "Commissioni", "Swap", "Fee", "Netto USD", "Rischio USD", "Stato", "Setup"], ...visibleTrades.map((trade) => [trade.id, statementTime(trade.openedAt), statementTime(trade.closedAt), trade.symbol, trade.side, trade.volume, trade.entry, trade.current ?? "", trade.exit ?? "", trade.grossPnl, trade.commission, trade.swap, trade.fee, trade.result, trade.riskUsd, trade.status, trade.setup])];
     const blob = new Blob(["\uFEFF" + rows.map((row) => row.join(";")).join("\r\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -124,11 +124,10 @@ export default function Operations() {
             {(["30G", "90G", "1A"] as Period[]).map((item) => <button key={item} aria-pressed={period === item} className={period === item ? "active" : ""} onClick={() => setPeriod(item)}>{item}</button>)}
           </div>
           <button className="portfolio-export" onClick={download}><Download size={15} /> Esporta vista</button>
-          <a className="portfolio-export" href="./data/demo-operations.csv" download><Download size={15} /> CSV completo</a>
         </div>
       </section>
 
-      <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Registro dimostrativo.</strong> Trade interamente chiusi da Notion. Le date e gli orari seguono il rendiconto.</span></div>
+      <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Registro dimostrativo.</strong> Dataset statico separato dai conti Myfxbook. Le date e gli orari seguono il rendiconto dimostrativo.</span></div>
 
       <HybridOverview stats={stats} period={period} maxFlow={maxFlow} periodTrades={periodTrades} />
 
@@ -284,7 +283,7 @@ function TimelineWorkspace({ contained = false, visible, pendingOrders, selected
             <div className="timeline-day-head"><span>{day}</span><strong data-sign={valueSign(total)}>{signedMoney(total)}</strong></div>
             {dayTrades.map((trade) => <button key={trade.id} className={`timeline-trade ${selectedTrade?.id === trade.id ? "selected" : ""} ${trade.result < 0 ? (Math.abs(trade.result) >= 200 ? "loss severe" : "loss") : ""}`} data-glass-underlight={positionUnderlight(trade.result, ALPHA_ACCOUNT.balance)} onClick={() => setSelected(trade.id)}>
               <time>{trade.time}<small>{trade.id.slice(0, 8)}</small></time>
-              <span className="timeline-symbol"><i>{trade.symbol.slice(0, 2)}</i><span><strong>{trade.symbol}</strong><small>{trade.setup || "Notion"}</small></span></span>
+              <span className="timeline-symbol"><i>{trade.symbol.slice(0, 2)}</i><span><strong>{trade.symbol}</strong><small>{trade.setup || "Demo"}</small></span></span>
               <span className={trade.side === "Long" ? "long" : "short"}>{trade.side === "Long" ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}{trade.side}<small>{trade.volumeLabel} lot</small></span>
               <span className="timeline-status">{trade.status}</span>
               <strong data-sign={valueSign(trade.result)}>{signedMoney(trade.result)}</strong>

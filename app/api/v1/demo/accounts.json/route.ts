@@ -6,7 +6,7 @@ export const dynamic = "force-static";
 export function GET() {
   return Response.json({
     version: 1,
-    source: "Notion closed-trade history",
+    source: "Bundled demonstration ledger",
     simulated: true,
     asOf: DEMO_AS_OF,
     timeBasis: "statement",

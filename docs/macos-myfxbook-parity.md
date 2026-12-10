@@ -29,7 +29,7 @@ Verifica macOS universale: Apple Silicon e Intel, firma ad hoc e smoke test WebK
 - [x] Nuovo accesso automatico quando scade la sessione.
 - [x] Utilizzo offline dell'ultima istantanea valida.
 - [ ] Notifiche macOS per nuove operazioni chiuse.
-- [x] Aggiornamenti dei dati indipendenti da Codex, Notion e GitHub Pages.
+- [x] Aggiornamenti dei dati indipendenti da Codex e GitHub Pages, direttamente tramite Myfxbook.
 - [x] Aggiornamenti dell'eseguibile manuali tramite GitHub Releases.
 - [ ] Gestione configurabile della frequenza di sincronizzazione.
 - [ ] Sincronizzazione in background quando l'app è chiusa.

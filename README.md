@@ -33,14 +33,13 @@ npm run build
 npm run start
 ```
 
-The demo uses a single account with de-identified closed trades from Notion. Regenerate its downloadable CSV with:
+The public preview includes a frozen, de-identified demonstration ledger. It is not synchronized with Myfxbook and contains no credentials or private account identifiers. Validate it with:
 
 ```bash
-npm run data:csv
 npm run data:check
 ```
 
-The generated file is `public/data/demo-operations.csv`. Dashboard, Analytics, Operations, and Portfolio use the same trade history. Timestamps retain the original statement time. Balance, equity, and percentage returns use a USD 1,100 demo opening balance. The public dataset includes only trade fields and excludes account numbers, broker tickets, and notes.
+Dashboard, Analytics, Operations, and Portfolio use the same bundled demo history. Timestamps retain the original statement time. Balance, equity, and percentage returns use a USD 1,100 demo opening balance. No static CSV generated from a private external source is shipped in the site.
 
 ## Current scope
 
@@ -48,7 +47,7 @@ The generated file is `public/data/demo-operations.csv`. Dashboard, Analytics, O
 - Equity and balance timeline with period controls
 - Risk Weather, performance metrics, open positions, insights, and Equity Story
 - Dark visual system and installable web-app metadata
-- Notion closed-trade demo history with a downloadable CSV
+- Frozen de-identified demonstration ledger, isolated from connected Myfxbook accounts
 - Shared calculation layer used across all product sections
 - Monthly performance reports with date, symbol, and direction filters, plus CSV, HTML, and print/PDF export
 - Ten local trading calculators and demo calendar event export (ICS)

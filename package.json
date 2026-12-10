@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "data:csv": "node --no-warnings --experimental-strip-types scripts/export-demo-csv.mjs",
     "data:check": "node --no-warnings --experimental-strip-types scripts/check-demo-data.mjs",
     "glass:check": "node --no-warnings --experimental-strip-types scripts/check-glass-lens.mjs",
     "security:secrets": "node scripts/check-secrets.mjs",

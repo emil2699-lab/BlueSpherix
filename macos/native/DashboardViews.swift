@@ -748,7 +748,7 @@ struct SettingsView: View {
                     Button("Aggiorna ora") { Task { await store.refresh(force: true) } }
                 }
                 Divider().opacity(0.18)
-                SettingRow(icon: "server.rack", title: "Fonte", detail: "API ufficiale Myfxbook • nessun dato Notion o manuale") { EmptyView() }
+                SettingRow(icon: "server.rack", title: "Fonte", detail: "API ufficiale Myfxbook • sincronizzazione diretta") { EmptyView() }
             }
             SettingsGroup(title: "Aspetto e privacy") {
                 SettingRow(icon: "circle.lefthalf.filled", title: "Tema", detail: "Grafica BlueSpherix nativa") {

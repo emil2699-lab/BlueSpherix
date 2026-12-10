@@ -43,7 +43,7 @@ export default function Analytics() {
 
   return <div className="analytics-view">
     <section className="welcome"><div><p className="date-line">Dai risultati alle decisioni</p><h1>Analisi.</h1><p>Scopri quando il tuo metodo funziona e quanto è affidabile.</p></div><div className="range-switch analytics-period" aria-label="Periodo analisi">{(["30G", "90G", "1A"] as Period[]).map(item => <button key={item} aria-pressed={period === item} className={period === item ? "active" : ""} onClick={() => setPeriod(item)}>{item}</button>)}</div></section>
-    <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Analisi dimostrativa.</strong> Statistiche sui trade chiusi da Notion. Le fasce di ingresso usano l’ora del rendiconto.</span></div>
+    <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Analisi dimostrativa.</strong> Statistiche sul registro statico integrato. Le fasce di ingresso usano l’ora del rendiconto.</span></div>
 
     <div className="market-fields account-start">
       <label>Data d’inizio · {DEMO_ACCOUNT_NAME}

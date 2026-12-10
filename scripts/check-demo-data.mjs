@@ -18,10 +18,8 @@ import { buildPerformanceReport } from "../app/performance-report.ts";
 import { calculate, calculators, riskOfRuin } from "../app/trading-calculators.ts";
 
 const cents = (value) => Math.round(value * 100);
-const csvLines = readFileSync(resolve("public/data/demo-operations.csv"), "utf8").trim().split("\n");
 const statement = JSON.parse(readFileSync(resolve("app/data/demo-closed-trades.json"), "utf8"));
 const rowsById = new Map(statement.trades.map(trade => [trade.id, trade]));
-const csvNet = csvLines.slice(1).reduce((total, line) => total + Number(line.split(",")[13]), 0);
 
 const periodChecks = Object.entries(DEMO_PERIOD_STATS).every(([period, stats]) => {
   const analytics = DEMO_ANALYTICS[period];
@@ -55,14 +53,8 @@ const checks = {
   "Calcolatori: leva, rebate e swap": calculatorDefault("leverage") === 54 && calculatorDefault("rebate") === 60
     && cents(calculatorDefault("swap")) === -1800,
 
-  "CSV: operazioni e orari del rendiconto": csvLines.length - 1 === statement.trades.length
-    && csvLines.slice(1).every(line => {
-      const [id, openedAt, closedAt] = line.split(",");
-      const source = rowsById.get(id);
-      return source && openedAt === statementTime(source.openedAt) && closedAt === statementTime(source.closedAt);
-    }),
-  "CSV: totale uguale al ledger": cents(csvNet) === cents(DEMO_PERIOD_STATS["1A"].net),
-  "Ledger: un conto e solo trade chiusi da Notion": DEMO_ACCOUNTS.length === 1
+  "Ledger: orari del rendiconto validi": statement.trades.every(trade => statementTime(trade.openedAt) && statementTime(trade.closedAt)),
+  "Ledger: un conto e solo trade chiusi": DEMO_ACCOUNTS.length === 1
     && DEMO_RECONCILIATION.closedTrades === statement.trades.length
     && DEMO_RECONCILIATION.openTrades === 0 && DEMO_PENDING_ORDERS.length === 0,
   "Rendiconto: quantità, prezzi, costi e totale verificati": LEDGER_TRADES.every(trade => {

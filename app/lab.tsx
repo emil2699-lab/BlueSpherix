@@ -185,7 +185,7 @@ export default function Lab() {
 
   return <div className="lab-view">
     <section className="welcome"><div><p className="date-line">Dall’intuizione alla prova</p><h1>Strategy Lab.</h1><p>Modifica una regola, confronta il risultato e verifica se regge fuori dal campione.</p></div><span className="lab-beta"><FlaskConical size={15} /> Beta · simulazione locale</span></section>
-    <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Nessun trade viene eseguito.</strong> Il Lab parte dai risultati storici di Notion, incluse commissioni, swap e fee. Le simulazioni su piano, MFE e slippage richiedono dati aggiuntivi.</span></div>
+    <div className="demo-notice"><ShieldCheck size={16} /><span><strong>Nessun trade viene eseguito.</strong> Il Lab parte dal registro dimostrativo integrato, incluse commissioni, swap e fee. Le simulazioni su piano, MFE e slippage richiedono dati aggiuntivi.</span></div>
 
     <section className="lab-canvas glass-card">
       <div className="lab-canvas-head"><div><p className="eyebrow">Experiment canvas</p><h2>Scegli una sola ipotesi da mettere sotto stress.</h2></div><div className="lab-run-state"><i /><span>Ricalcolo istantaneo</span></div></div>

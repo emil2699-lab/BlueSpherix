@@ -129,7 +129,12 @@ export function useMt5Accounts() {
   const activeController = useRef<AbortController | null>(null);
   const myfxbookInFlight = useRef(false);
   const { value: activeKey, error: selectionError } = accountChoice.useStore();
+  const selectedAccountKey = useRef(localChoice ?? activeKey);
   const active = accounts.find(account => mt5AccountKey(account) === (localChoice ?? activeKey)) ?? null;
+
+  useEffect(() => {
+    selectedAccountKey.current = localChoice ?? activeKey;
+  }, [activeKey, localChoice]);
 
   useEffect(() => {
     let active = true;
@@ -185,7 +190,9 @@ export function useMt5Accounts() {
       setArchiveError("Pulizia dei conti Myfxbook non più disponibili non riuscita.");
     }
     setAccounts(current => current.filter(account => account.provider !== "myfxbook" || currentIDs.has(mt5AccountKey(account))));
-    if (chooseFirst && snapshots[0]) select(mt5AccountKey(snapshots[0]));
+    if (snapshots[0] && (chooseFirst || !currentIDs.has(selectedAccountKey.current))) {
+      select(mt5AccountKey(snapshots[0]));
+    }
     setMyfxbook({ available: true, signedIn: state.signedIn, busy: false, error: "", syncedAt: state.syncedAt });
     if (state.signedIn && snapshots.length) {
       setSync(current => current.state === "live" && current.account === mt5AccountKey(snapshots[0]) ? current : {
@@ -222,9 +229,14 @@ export function useMt5Accounts() {
       checking = true;
       setMyfxbook(current => ({ ...current, available: true, busy: true, error: "" }));
       try {
-        const state = await (refresh && signedIn ? bridge.sync() : bridge.status());
+        let state = await (refresh && signedIn ? bridge.sync() : bridge.status());
         if (!active) return;
         signedIn = state.signedIn;
+        if (!refresh && signedIn) {
+          state = await bridge.sync();
+          if (!active) return;
+          signedIn = state.signedIn;
+        }
         await applyMyfxbookState(state);
       } catch (reason) {
         if (!active) return;

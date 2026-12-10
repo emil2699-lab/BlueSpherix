@@ -217,6 +217,7 @@ function Dashboard() {
   const riskUsed = ALPHA_ACCOUNT.activeRisk / ALPHA_ACCOUNT.riskLimit * 100;
   const marginPressure = ALPHA_ACCOUNT.marginUsage / 20;
   const drawdownPressure = ALPHA_ACCOUNT.currentDrawdown / 8;
+  const myfxbookLoginRequired = mt5.myfxbook.available && !mt5.myfxbook.signedIn;
 
   const closeMenu = () => {
     menuButtonRef.current?.focus({ preventScroll: true });
@@ -263,9 +264,24 @@ function Dashboard() {
   return (
     <main ref={shellRef} className="app-shell" data-desktop-menu={desktopMenuOpen ? "open" : "closed"} data-mobile-menu={mobileMenuOpen ? "open" : "closed"}>
       <div className="ambient ambient-one" /><div className="ambient ambient-two" />
+      {myfxbookLoginRequired && <section className="myfxbook-login" aria-labelledby="myfxbook-login-title">
+        <div className="myfxbook-login-card glass-card">
+          <div className="myfxbook-login-brand"><span><Orbit size={22} /></span>BlueSpherix</div>
+          <div className="myfxbook-login-icon"><LockKeyhole size={28} /></div>
+          <p className="eyebrow">App macOS · API ufficiale</p>
+          <h1 id="myfxbook-login-title">Accedi con Myfxbook.</h1>
+          <p>Collega qualsiasi account Myfxbook. BlueSpherix importerà automaticamente i conti già presenti nel tuo profilo e li aggiornerà ogni 15 minuti mentre l’app è aperta.</p>
+          <button type="button" className="myfxbook-login-action" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signInMyfxbook()}>
+            <LockKeyhole size={17} /> {mt5.myfxbook.busy ? "Verifica della sessione…" : "Inserisci email e password"}
+          </button>
+          {mt5.myfxbook.error && <p className="myfxbook-login-error" role="alert">{mt5.myfxbook.error}</p>}
+          <small><ShieldCheck size={14} /> Le credenziali vengono inserite nella finestra protetta di macOS, inviate solo a Myfxbook e conservate nel Portachiavi. Non entrano nel sito, nei CSV o nel repository.</small>
+        </div>
+      </section>}
       <aside
         className="sidebar"
         ref={sidebarRef}
+        inert={myfxbookLoginRequired}
         role={compactSidebar && menuOpen ? "dialog" : undefined}
         aria-label="Menu della dashboard"
         aria-modal={compactSidebar && menuOpen ? true : undefined}
@@ -314,7 +330,7 @@ function Dashboard() {
 
       <div className="scrim" onClick={closeMenu} aria-hidden="true" />
 
-      <section className="workspace" inert={compactSidebar && mobileMenuOpen}>
+      <section className="workspace" inert={myfxbookLoginRequired || compactSidebar && mobileMenuOpen}>
         <header className="topbar">
           <div className="topbar-start">
             <button className="command-search"><Search size={17} /><span>Cerca metriche, trade o strumenti…</span><kbd><Command size={12} /> K</kbd></button>
@@ -343,11 +359,11 @@ function Dashboard() {
           {view === "mt5" && <Mt5Monitor mt5={mt5} onPortfolio={() => goTo("portfolio-accounts")} />}
           <div className="today-dashboard" hidden={fullViews.has(view) || !!connectedView}>
           <section className="welcome today-welcome" id={connectedView ? undefined : "overview"}>
-            <div><p className="date-line">Storico del rendiconto</p><h1>Panoramica.</h1><p>Risultati delle posizioni chiuse importate da Notion.</p></div>
+            <div><p className="date-line">Storico del rendiconto</p><h1>Panoramica.</h1><p>Risultati del registro dimostrativo integrato.</p></div>
             <span className={`risk-live-status ${riskUsed < 80 ? "calm" : riskUsed < 100 ? "warning" : "critical"}`}><i /> Ultima chiusura · {statementTime(DEMO_AS_OF)}</span>
           </section>
 
-          <div className="demo-notice today-notice"><ShieldCheck size={16} data-glass-label /><span data-glass-label><strong>Riepilogo dimostrativo.</strong> Trade chiusi da Notion, con gli orari del rendiconto. L’equity e i rendimenti percentuali partono da un capitale demo di {ALPHA_ACCOUNT.openingBalance.toLocaleString("it-IT", { useGrouping: "always" })} USD.</span></div>
+          <div className="demo-notice today-notice"><ShieldCheck size={16} data-glass-label /><span data-glass-label><strong>Riepilogo dimostrativo.</strong> Dataset statico separato dai conti Myfxbook. L’equity e i rendimenti percentuali partono da un capitale demo di {ALPHA_ACCOUNT.openingBalance.toLocaleString("it-IT", { useGrouping: "always" })} USD.</span></div>
 
           <section className="hero-grid today-hero">
             <article className="equity-card glass-card">
@@ -392,7 +408,7 @@ function Dashboard() {
               <div className="position-table">
                 <div className="table-row table-header" data-glass-label><span>Strumento</span><span>Direzione</span><span>Volume</span><span>Apertura</span><span>Corrente</span><span>P&amp;L</span></div>
                 {positions.map((position) => <button type="button" className={`table-row ${position.trend === "down" ? "negative-row" : ""}`} key={position.symbol} data-glass-underlight={positionUnderlight(position.result, ALPHA_ACCOUNT.balance)}><span className="symbol" data-glass-label><i>{position.symbol.slice(0, 2)}</i><strong>{position.symbol}</strong></span><span data-glass-label className={position.side === "Long" ? "long" : "short"}>{position.side === "Long" ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}{position.side}</span><span data-glass-label>{position.volumeLabel}</span><span data-glass-label>{position.open}</span><span data-glass-label>{position.currentPrice}</span><strong data-glass-label className={position.trend}>{position.pnl}</strong></button>)}
-                {!positions.length && <p className="ledger-empty" data-glass-label>Lo storico Notion contiene operazioni chiuse.</p>}
+                {!positions.length && <p className="ledger-empty" data-glass-label>Il registro dimostrativo contiene soltanto operazioni chiuse.</p>}
               </div>
             </article>
 

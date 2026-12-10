@@ -24,6 +24,91 @@ body { margin: 0; color: var(--text); background: radial-gradient(circle at 78% 
 button { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 
+.myfxbook-login {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  overflow: auto;
+  background:
+    radial-gradient(circle at 22% 12%, rgb(86 217 202 / .16), transparent 34%),
+    radial-gradient(circle at 78% 88%, rgb(95 126 176 / .15), transparent 38%),
+    rgb(7 10 15 / .92);
+  -webkit-backdrop-filter: blur(24px) saturate(115%);
+  backdrop-filter: blur(24px) saturate(115%);
+}
+.myfxbook-login-card {
+  width: min(540px, 100%);
+  padding: clamp(30px, 6vw, 54px);
+  text-align: center;
+  border: 1px solid rgb(204 241 242 / .18);
+  border-radius: 42px;
+  background:
+    radial-gradient(ellipse 75% 18% at 32% 0%, rgb(232 255 255 / .15), transparent 90%),
+    linear-gradient(145deg, rgb(26 39 49 / .86), rgb(8 15 22 / .9));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .17), inset 0 -1px 0 rgb(83 171 182 / .15), 0 28px 80px rgb(0 0 0 / .34);
+}
+.myfxbook-login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 34px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -.02em;
+}
+.myfxbook-login-brand span,
+.myfxbook-login-icon {
+  display: grid;
+  place-items: center;
+  color: var(--aqua);
+  border: 1px solid rgb(86 217 202 / .25);
+  background: rgb(86 217 202 / .1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14);
+}
+.myfxbook-login-brand span { width: 34px; height: 34px; border-radius: 12px; }
+.myfxbook-login-icon { width: 68px; height: 68px; margin: 0 auto 22px; border-radius: 25px; }
+.myfxbook-login-card h1 { margin: 8px 0 13px; font-size: clamp(34px, 7vw, 54px); line-height: .98; letter-spacing: -.055em; }
+.myfxbook-login-card > p:not(.eyebrow, .myfxbook-login-error) { margin: 0 auto 28px; max-width: 440px; color: var(--muted); line-height: 1.65; }
+.myfxbook-login-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 0 22px;
+  color: #061310;
+  border: 1px solid rgb(255 255 255 / .45);
+  border-radius: 17px;
+  background: linear-gradient(145deg, #7aeadc, #50cbbb);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .65), 0 10px 24px rgb(20 171 153 / .18);
+  font-weight: 750;
+  cursor: pointer;
+}
+.myfxbook-login-action:hover:not(:disabled) { filter: brightness(1.06); }
+.myfxbook-login-action:disabled { cursor: progress; opacity: .68; }
+.myfxbook-login-error { margin: 18px 0 0; color: var(--red); }
+.myfxbook-login-card small { display: flex; align-items: flex-start; justify-content: center; gap: 7px; margin: 24px auto 0; max-width: 430px; color: var(--muted); line-height: 1.5; }
+.myfxbook-login-card small svg { flex: 0 0 auto; margin-top: 3px; color: var(--aqua); }
+
+html[data-theme="light"] .myfxbook-login {
+  background:
+    radial-gradient(circle at 20% 12%, rgb(60 205 190 / .17), transparent 34%),
+    radial-gradient(circle at 82% 86%, rgb(88 138 178 / .14), transparent 38%),
+    rgb(234 243 242 / .94);
+}
+html[data-theme="light"] .myfxbook-login-card {
+  border-color: rgb(70 130 141 / .18);
+  background:
+    radial-gradient(ellipse 75% 18% at 32% 0%, rgb(255 255 255 / .88), transparent 90%),
+    linear-gradient(145deg, rgb(246 252 251 / .87), rgb(221 237 236 / .8));
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .92), inset 0 -1px 0 rgb(50 125 137 / .14), 0 28px 72px rgb(31 77 84 / .15);
+}
+
 .app-shell {
   --sidebar-width: 240px;
   --sidebar-inset: 12px;
