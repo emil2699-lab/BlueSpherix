@@ -267,15 +267,31 @@ function Dashboard() {
       {myfxbookLoginRequired && <section className="myfxbook-login" aria-labelledby="myfxbook-login-title">
         <div className="myfxbook-login-card glass-card">
           <div className="myfxbook-login-brand"><span><Orbit size={22} /></span>BlueSpherix</div>
-          <div className="myfxbook-login-icon"><LockKeyhole size={28} /></div>
-          <p className="eyebrow">App macOS · API ufficiale</p>
-          <h1 id="myfxbook-login-title">Accedi con Myfxbook.</h1>
-          <p>Collega qualsiasi account Myfxbook. BlueSpherix importerà automaticamente i conti già presenti nel tuo profilo e li aggiornerà ogni 15 minuti mentre l’app è aperta.</p>
-          <button type="button" className="myfxbook-login-action" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signInMyfxbook()}>
-            <LockKeyhole size={17} /> {mt5.myfxbook.busy ? "Verifica della sessione…" : "Inserisci email e password"}
-          </button>
+          <h1 id="myfxbook-login-title">Accedi a Myfxbook</h1>
+          <p>Usa l’email e la password del tuo account Myfxbook.</p>
+          <form className="myfxbook-login-form" method="post" autoComplete="off" onSubmit={event => {
+            event.preventDefault();
+            if (mt5.myfxbook.busy) return;
+            const fields = event.currentTarget.elements;
+            const email = fields.namedItem("myfxbook-email");
+            const password = fields.namedItem("myfxbook-password");
+            if (!(email instanceof HTMLInputElement) || !(password instanceof HTMLInputElement)) return;
+            const access = mt5.signInMyfxbook(email.value, password.value);
+            password.value = "";
+            void access;
+          }}>
+            <label htmlFor="myfxbook-email">Email Myfxbook
+              <input id="myfxbook-email" type="email" placeholder="nome@esempio.it" autoCapitalize="none" spellCheck={false} required />
+            </label>
+            <label htmlFor="myfxbook-password">Password Myfxbook
+              <input id="myfxbook-password" type="password" required />
+            </label>
+            <button type="submit" className="myfxbook-login-action" disabled={mt5.myfxbook.busy}>
+              <LockKeyhole size={17} aria-hidden="true" /> {mt5.myfxbook.busy ? "Accesso in corso…" : "Accedi"}
+            </button>
+          </form>
           {mt5.myfxbook.error && <p className="myfxbook-login-error" role="alert">{mt5.myfxbook.error}</p>}
-          <small><ShieldCheck size={14} /> Le credenziali vengono inserite nella finestra protetta di macOS, inviate solo a Myfxbook e conservate nel Portachiavi. Non entrano nel sito, nei CSV o nel repository.</small>
+          <small><ShieldCheck size={14} aria-hidden="true" /> La sessione resta attiva finché l’app è aperta.</small>
         </div>
       </section>}
       <aside

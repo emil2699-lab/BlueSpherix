@@ -55,7 +55,6 @@ jobs:
           Scarica `BlueSpherix-macOS.zip`, estrai `BlueSpherix.app` e spostala in **Applicazioni**.
           La firma è ad hoc. Se macOS chiede conferma, apri **Impostazioni di Sistema → Privacy e sicurezza**.
 
-          Collega il tuo account Myfxbook dall'app. Credenziali e sessione sono protette nel Portachiavi macOS;
-          la cache locale è cifrata e i dati si sincronizzano automaticamente ogni 15 minuti mentre l'app è aperta.
-          L'app usa l'API ufficiale Myfxbook e richiede una connessione Internet per aggiornarsi.
+          Inserisci l'email e la password Myfxbook nella pagina di accesso dell'app. La sessione resta
+          in memoria fino alla chiusura dell'app e i dati si aggiornano ogni 15 minuti tramite l'API Myfxbook.
           NOTES

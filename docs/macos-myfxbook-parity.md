@@ -1,6 +1,6 @@
 # Parità Myfxbook dell'app macOS
 
-Questa è la fonte di verità per lo stato funzionale dell'app BlueSpherix per macOS. La release 3 integra la dashboard originale in un contenitore macOS nativo: WebKit rende l'interfaccia locale, mentre accesso, API Myfxbook, Portachiavi e cache cifrata restano nel livello Swift. Prima di pianificare altro lavoro non è necessario riesaminare tutto il progetto: si controllano soltanto le righe non completate e quelle coinvolte dalla modifica corrente.
+La release 3 integra la dashboard originale in un contenitore macOS nativo. WebKit mostra l’interfaccia locale e il client Swift gestisce l’API Myfxbook. Dalla 3.1.1 la pagina di accesso accetta email e password Myfxbook e la sessione dura fino alla chiusura dell’app.
 
 Ultima verifica completa: 9 dicembre 2026<br>
 Versione verificata: `macos-3.0.0`<br>
@@ -20,14 +20,14 @@ Verifica macOS universale: Apple Silicon e Intel, firma ad hoc e smoke test WebK
 - [x] Contenitore macOS nativo con la dashboard BlueSpherix originale incorporata e servita solo da loopback.
 - [x] Content Security Policy, navigazione esterna bloccata e bridge disponibile soltanto al frame principale locale.
 - [x] Accesso diretto all'API ufficiale Myfxbook.
-- [x] Credenziali e sessione conservate nel Portachiavi macOS.
-- [x] Cache del portafoglio cifrata con AES-GCM.
-- [x] Email, password, token, numero conto, ticket e URL privati esclusi dal livello web e dai suoi archivi.
+- [x] Pagina di accesso con email e password Myfxbook inserite nel modulo locale.
+- [x] Credenziali, sessione e portafoglio Myfxbook conservati in memoria durante l’esecuzione, senza accesso al Portachiavi.
+- [x] La dashboard riceve snapshot de-identificati. Credenziali e token sono esclusi dagli archivi persistenti.
 - [x] Sincronizzazione automatica ogni 15 minuti mentre l'app è aperta.
 - [x] Sincronizzazione quando l'app torna in primo piano.
 - [x] Aggiornamento manuale immediato con `Aggiorna ora`.
 - [x] Nuovo accesso automatico quando scade la sessione.
-- [x] Utilizzo offline dell'ultima istantanea valida.
+- [~] Utilizzo offline dell'ultima istantanea valida finché l’app resta aperta.
 - [ ] Notifiche macOS per nuove operazioni chiuse.
 - [x] Aggiornamenti dei dati indipendenti da Codex e GitHub Pages, direttamente tramite Myfxbook.
 - [x] Aggiornamenti dell'eseguibile manuali tramite GitHub Releases.
@@ -52,11 +52,11 @@ Verifica macOS universale: Apple Silicon e Intel, firma ad hoc e smoke test WebK
 
 - [x] Posizioni aperte tramite `get-open-trades`.
 - [x] Storico chiuso tramite `get-history`.
-- [x] Fusione locale cifrata delle operazioni già viste.
+- [x] Fusione in memoria delle operazioni già viste durante la sessione.
 - [x] Ricerca per strumento e direzione.
 - [~] Apertura, chiusura, direzione, volume, prezzi, pips, profitto, swap/interesse e commissione trasferiti; SL e TP non sono ancora nel contratto web.
 - [x] Separazione tra operazioni aperte e chiuse.
-- [~] Storico completo: l'API restituisce soltanto le ultime 50 transazioni; l'app accumula quelle osservate dopo il primo accesso, ma non può recuperare automaticamente quelle precedenti.
+- [~] Storico completo: l'API restituisce soltanto le ultime 50 transazioni. L'app unisce quelle osservate durante la sessione.
 - [~] Dettaglio dell'operazione: i campi sono acquisiti, ma la tabella non li espone ancora tutti.
 - [ ] Ordini pendenti tramite `get-open-orders`.
 - [ ] Filtri per conto, periodo, simbolo, direzione, esito e dimensione.

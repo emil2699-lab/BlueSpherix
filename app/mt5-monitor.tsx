@@ -23,15 +23,12 @@ export default function Mt5Monitor({ mt5, onPortfolio }: { mt5: Mt5Accounts; onP
     <section className="welcome"><div><p className="date-line">Myfxbook e MetaTrader 5</p><h1>Conti e sincronizzazione.</h1><p>Collega Myfxbook nell’app macOS oppure usa il connettore MT5.</p></div>
       <button type="button" className="portfolio-export" onClick={onPortfolio}>Apri Portafoglio</button>
     </section>
-    {mt5.myfxbook.available && <section className="glass-card performance-report" aria-labelledby="myfxbook-connect">
-      <div className="section-head"><h2 id="myfxbook-connect">Myfxbook protetto dal Mac</h2>{mt5.myfxbook.signedIn && <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signOutMyfxbook()}>Disconnetti</button>}</div>
-      <p className="portfolio-caption">Credenziali e sessione restano nel Portachiavi macOS. La dashboard riceve soltanto saldi, statistiche e operazioni sanitizzate; password, email, token e numero di conto non entrano nei file web.</p>
+    {mt5.myfxbook.signedIn && <section className="glass-card performance-report" aria-labelledby="myfxbook-connect">
+      <div className="section-head"><h2 id="myfxbook-connect">Myfxbook</h2><button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signOutMyfxbook()}>Disconnetti</button></div>
       <div className="market-fields">
-        {!mt5.myfxbook.signedIn
-          ? <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.signInMyfxbook()}>{mt5.myfxbook.busy ? "Connessione…" : "Collega Myfxbook"}</button>
-          : <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.syncMyfxbook()}>{mt5.myfxbook.busy ? "Aggiornamento…" : "Aggiorna ora"}</button>}
+        <button type="button" className="portfolio-export" disabled={mt5.myfxbook.busy} onClick={() => void mt5.syncMyfxbook()}>{mt5.myfxbook.busy ? "Aggiornamento…" : "Aggiorna ora"}</button>
       </div>
-      <p role="status">{mt5.myfxbook.signedIn ? `Sincronizzazione automatica attiva${mt5.myfxbook.syncedAt ? ` · ${date.format(new Date(mt5.myfxbook.syncedAt))} UTC` : ""}` : "Myfxbook non collegato"}</p>
+      <p role="status">Sincronizzazione automatica attiva{mt5.myfxbook.syncedAt ? ` · ${date.format(new Date(mt5.myfxbook.syncedAt))} UTC` : ""}</p>
       {mt5.myfxbook.error && <p role="alert">{mt5.myfxbook.error}</p>}
     </section>}
     <section className="glass-card performance-report" aria-labelledby="mt5-connect">

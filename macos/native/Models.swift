@@ -225,6 +225,9 @@ enum BlueSpherixError: LocalizedError {
     case invalidResponse
     case api(String)
     case missingCredentials
+    case signInRejected
+    case sessionExpired
+    case myfxbookBusy
     case cacheUnavailable
 
     var errorDescription: String? {
@@ -232,6 +235,9 @@ enum BlueSpherixError: LocalizedError {
         case .invalidResponse: "Myfxbook ha restituito una risposta non valida."
         case .api(let message): message
         case .missingCredentials: "Inserisci le credenziali Myfxbook."
+        case .signInRejected: "Myfxbook ha rifiutato l’accesso. Controlla email e password."
+        case .sessionExpired: "La sessione Myfxbook è scaduta."
+        case .myfxbookBusy: "Aggiornamento Myfxbook in corso. Riprova tra poco."
         case .cacheUnavailable: "La cache locale protetta non è disponibile."
         }
     }

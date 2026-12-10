@@ -1,35 +1,26 @@
 import CryptoKit
 import Foundation
-import Security
 
 actor DesktopMyfxbookStore {
-    static let shared = DesktopMyfxbookStore()
-
-    private let api = MyfxbookAPI()
-    private let vault = KeychainVault.shared
-    private let cache = SecureCache()
-    private var credentials: MyfxCredentials?
-    private var sessionToken: String?
-    private var snapshot = PortfolioSnapshot.empty
-    private var loaded = false
-
-    private static let credentialsKey = "myfxbook-credentials"
-    private static let sessionKey = "myfxbook-session"
-    private static let identitySaltKey = "myfxbook-public-id-salt"
-    private static let refreshInterval: TimeInterval = 15 * 60
-
-    func savedEmail() async -> String {
-        await loadIfNeeded()
-        return credentials?.email ?? ""
+    private struct Connection {
+        let credentials: MyfxCredentials
+        let token: String
+        let snapshot: PortfolioSnapshot
     }
 
-    func status(cancelled: Bool = false) async throws -> String {
-        await loadIfNeeded()
-        return try response(cancelled: cancelled)
+    private let api: MyfxbookAPI
+    private let identitySalt = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+    private var connection: Connection?
+    private var updating = false
+
+    init(api: MyfxbookAPI = MyfxbookAPI()) {
+        self.api = api
     }
+
+    func status() throws -> String { try response() }
 
     func signIn(email: String, password: String) async throws -> String {
-        await loadIfNeeded()
+        guard connection == nil, !updating else { return try response() }
         let candidate = MyfxCredentials(
             email: email.trimmingCharacters(in: .whitespacesAndNewlines),
             password: password
@@ -37,109 +28,59 @@ actor DesktopMyfxbookStore {
         guard !candidate.email.isEmpty, !candidate.password.isEmpty else {
             throw BlueSpherixError.missingCredentials
         }
+        updating = true
+        defer { updating = false }
         let token = try await api.login(candidate)
-        credentials = candidate
-        sessionToken = token
-        try vault.set(JSONEncoder().encode(candidate), account: Self.credentialsKey)
-        try vault.set(Data(token.utf8), account: Self.sessionKey)
-        try await synchronize(token: token, allowRelogin: false)
-        return try response()
-    }
-
-    func synchronize(force: Bool) async throws -> String {
-        await loadIfNeeded()
-        guard credentials != nil || sessionToken != nil else { return try response() }
-        if !force, !snapshot.accounts.isEmpty,
-           Date().timeIntervalSince(snapshot.syncedAt) < Self.refreshInterval {
-            return try response()
-        }
-
-        let token: String
-        if let sessionToken {
-            token = sessionToken
-        } else if let credentials {
-            token = try await api.login(credentials)
-            sessionToken = token
-            try vault.set(Data(token.utf8), account: Self.sessionKey)
-        } else {
-            throw BlueSpherixError.missingCredentials
-        }
-        try await synchronize(token: token, allowRelogin: true)
-        return try response()
-    }
-
-    func signOut() async throws -> String {
-        await loadIfNeeded()
-        if let sessionToken { await api.logout(session: sessionToken) }
-        try vault.remove(account: Self.credentialsKey)
-        try vault.remove(account: Self.sessionKey)
-        try await cache.clear()
-        credentials = nil
-        sessionToken = nil
-        snapshot = .empty
-        return try response()
-    }
-
-    private func loadIfNeeded() async {
-        guard !loaded else { return }
-        loaded = true
         do {
-            if let data = try vault.data(account: Self.credentialsKey) {
-                credentials = try JSONDecoder().decode(MyfxCredentials.self, from: data)
-            }
-            if let data = try vault.data(account: Self.sessionKey) {
-                sessionToken = String(data: data, encoding: .utf8)
-            }
-            if let cached = try await cache.load() { snapshot = cached }
+            let snapshot = try await api.synchronize(session: token, previous: nil)
+            connection = Connection(credentials: candidate, token: token, snapshot: snapshot)
         } catch {
-            try? await cache.clear()
-            snapshot = .empty
-        }
-    }
-
-    private func synchronize(token: String, allowRelogin: Bool) async throws {
-        do {
-            let previous = snapshot.accounts.isEmpty ? nil : snapshot
-            let updated = try await api.synchronize(session: token, previous: previous)
-            snapshot = updated
-            try await cache.save(updated)
-        } catch {
-            let expired = error.localizedDescription.localizedCaseInsensitiveContains("sessione")
-            if allowRelogin, expired, let credentials {
-                let newToken = try await api.login(credentials)
-                sessionToken = newToken
-                try vault.set(Data(newToken.utf8), account: Self.sessionKey)
-                try await synchronize(token: newToken, allowRelogin: false)
-                return
-            }
+            Task { await api.logout(session: token) }
             throw error
         }
+        return try response()
     }
 
-    private func response(cancelled: Bool = false) throws -> String {
-        let salt = try identitySalt()
-        let snapshots = snapshot.accounts.enumerated().compactMap { index, value in
-            DesktopSnapshot(accountData: value, index: index, capturedAt: snapshot.syncedAt, salt: salt)
+    func synchronize() async throws -> String {
+        guard let current = connection, !updating else { return try response() }
+        updating = true
+        defer { updating = false }
+        var token = current.token
+        let snapshot: PortfolioSnapshot
+        do {
+            snapshot = try await api.synchronize(session: token, previous: current.snapshot)
+        } catch BlueSpherixError.sessionExpired {
+            token = try await api.login(current.credentials)
+            snapshot = try await api.synchronize(session: token, previous: current.snapshot)
         }
+        connection = Connection(credentials: current.credentials, token: token, snapshot: snapshot)
+        return try response()
+    }
+
+    func signOut() throws -> String {
+        guard !updating else { throw BlueSpherixError.myfxbookBusy }
+        if let token = connection?.token {
+            connection = nil
+            Task { await api.logout(session: token) }
+        }
+        return try response()
+    }
+
+    private func response() throws -> String {
+        let snapshots = connection.map { current in
+            current.snapshot.accounts.enumerated().compactMap { index, value in
+                DesktopSnapshot(accountData: value, index: index, capturedAt: current.snapshot.syncedAt, salt: identitySalt)
+            }
+        } ?? []
         let value = DesktopMyfxbookResponse(
             available: true,
-            signedIn: credentials != nil || sessionToken != nil,
-            cancelled: cancelled ? true : nil,
-            syncedAt: snapshot.accounts.isEmpty ? nil : Self.iso8601(snapshot.syncedAt),
+            signedIn: connection != nil,
+            syncedAt: connection.map { Self.iso8601($0.snapshot.syncedAt) },
             snapshots: snapshots
         )
         let data = try JSONEncoder.desktop.encode(value)
         guard let text = String(data: data, encoding: .utf8) else { throw BlueSpherixError.invalidResponse }
         return text
-    }
-
-    private func identitySalt() throws -> Data {
-        if let value = try vault.data(account: Self.identitySaltKey), value.count == 32 { return value }
-        var bytes = Data(count: 32)
-        let status = bytes.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-        guard status == errSecSuccess else { throw KeychainError.status(status) }
-        try vault.set(bytes, account: Self.identitySaltKey)
-        return bytes
     }
 
     fileprivate static func iso8601(_ date: Date) -> String {
@@ -153,7 +94,6 @@ actor DesktopMyfxbookStore {
 private struct DesktopMyfxbookResponse: Encodable {
     let available: Bool
     let signedIn: Bool
-    let cancelled: Bool?
     let syncedAt: String?
     let snapshots: [DesktopSnapshot]
 }

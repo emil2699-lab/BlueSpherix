@@ -28,7 +28,6 @@ sources=(
   macos/MyfxbookDesktopStore.swift
   macos/native/Models.swift
   macos/native/MyfxbookAPI.swift
-  macos/native/SecureStorage.swift
 )
 for arch in arm64 x86_64; do
   xcrun --sdk macosx swiftc -sdk "$sdk" -target "$arch-apple-macosx15.0" -swift-version 5 -O \

@@ -6,8 +6,7 @@ actor MyfxbookAPI {
 
     private let session: URLSession
 
-    init() {
-        let configuration = URLSessionConfiguration.ephemeral
+    init(configuration: URLSessionConfiguration = .ephemeral) {
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
@@ -15,14 +14,20 @@ actor MyfxbookAPI {
             "Accept": "application/json",
             "User-Agent": "BlueSpherix-macOS/3.0"
         ]
-        session = URLSession(configuration: configuration)
+        configuration.urlCredentialStorage = nil
+        session = URLSession(configuration: configuration, delegate: MyfxbookRedirectPolicy(), delegateQueue: nil)
     }
 
     func login(_ credentials: MyfxCredentials) async throws -> String {
-        let root = try await request("login.json", query: [
-            URLQueryItem(name: "email", value: credentials.email),
-            URLQueryItem(name: "password", value: credentials.password)
-        ])
+        let root: JSONMap
+        do {
+            root = try await request("login.json", query: [
+                URLQueryItem(name: "email", value: credentials.email),
+                URLQueryItem(name: "password", value: credentials.password)
+            ])
+        } catch BlueSpherixError.api(_) {
+            throw BlueSpherixError.signInRejected
+        }
         guard let session = root.string("session"), !session.isEmpty else {
             throw BlueSpherixError.invalidResponse
         }
@@ -75,15 +80,21 @@ actor MyfxbookAPI {
         guard root.bool("error") == true else { return }
         let message = root.string("message") ?? "Errore Myfxbook."
         if message.localizedCaseInsensitiveContains("session") {
-            throw BlueSpherixError.api("Sessione Myfxbook scaduta.")
+            throw BlueSpherixError.sessionExpired
         }
         throw BlueSpherixError.api(message)
     }
 
     private func request(_ endpoint: String, query: [URLQueryItem]) async throws -> JSONMap {
-        var components = URLComponents(url: Self.officialAPI.appendingPathComponent(endpoint), resolvingAgainstBaseURL: false)
-        components?.queryItems = query
-        guard let url = components?.url else { throw BlueSpherixError.invalidResponse }
+        guard var components = URLComponents(url: Self.officialAPI.appendingPathComponent(endpoint),
+                                             resolvingAgainstBaseURL: false) else {
+            throw BlueSpherixError.invalidResponse
+        }
+        components.queryItems = query
+        if let encoded = components.percentEncodedQuery {
+            components.percentEncodedQuery = encoded.replacingOccurrences(of: "+", with: "%2B")
+        }
+        guard let url = components.url else { throw BlueSpherixError.invalidResponse }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
@@ -235,6 +246,13 @@ actor MyfxbookAPI {
     private func stableID(_ components: [String]) -> String {
         let digest = SHA256.hash(data: Data(components.joined(separator: "|").utf8))
         return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+private final class MyfxbookRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 

@@ -3,15 +3,14 @@ import type { Mt5Snapshot } from "./mt5-snapshot";
 export type DesktopMyfxbookState = {
   available: true;
   signedIn: boolean;
-  cancelled?: boolean;
-  syncedAt: string | null;
+  syncedAt?: string;
   snapshots: Mt5Snapshot[];
 };
 
 export type DesktopBridge = {
   myfxbook?: {
     status: () => Promise<DesktopMyfxbookState>;
-    signIn: () => Promise<DesktopMyfxbookState>;
+    signIn: (email: string, password: string) => Promise<DesktopMyfxbookState>;
     sync: () => Promise<DesktopMyfxbookState>;
     signOut: () => Promise<DesktopMyfxbookState>;
   };

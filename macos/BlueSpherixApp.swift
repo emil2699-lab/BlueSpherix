@@ -45,9 +45,12 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     private var smokeStarted = false
     private var site: StaticSite?
     private let bridgeName = "blueSpherixDesktop"
-    private let myfxbook = DesktopMyfxbookStore.shared
+    private lazy var myfxbook: DesktopMyfxbookStore = {
+        let configuration = URLSessionConfiguration.ephemeral
+        if smokeTest { configuration.protocolClasses = [MyfxbookSmokeProtocol.self] }
+        return DesktopMyfxbookStore(api: MyfxbookAPI(configuration: configuration))
+    }()
     private var selectedSnapshot: (id: String, url: URL)?
-    private var loginPresented = false
     private let maxSnapshotSize = 12 * 1024 * 1024
 
     private(set) lazy var webView: WKWebView = {
@@ -150,11 +153,17 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
         case "myfxbookStatus":
             replyFromMyfxbook(replyHandler) { try await self.myfxbook.status() }
         case "myfxbookSync":
-            replyFromMyfxbook(replyHandler) { try await self.myfxbook.synchronize(force: true) }
+            replyFromMyfxbook(replyHandler) { try await self.myfxbook.synchronize() }
         case "myfxbookSignOut":
             replyFromMyfxbook(replyHandler) { try await self.myfxbook.signOut() }
         case "myfxbookSignIn":
-            presentMyfxbookLogin(replyHandler: replyHandler)
+            guard let email = command["email"] as? String, let password = command["password"] as? String else {
+                replyHandler(nil, BlueSpherixError.missingCredentials.localizedDescription)
+                return
+            }
+            replyFromMyfxbook(replyHandler) {
+                try await self.myfxbook.signIn(email: email, password: password)
+            }
         case "selectSnapshot":
             let panel = NSOpenPanel()
             panel.title = "Segui file MT5"
@@ -193,56 +202,15 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
             do {
                 let result = try await operation()
                 await MainActor.run { replyHandler(result, nil) }
-            } catch {
-                let message = error.localizedDescription
-                await MainActor.run { replyHandler(nil, message) }
-            }
-        }
-    }
-
-    private func presentMyfxbookLogin(replyHandler: @escaping (Any?, String?) -> Void) {
-        guard !loginPresented, let window = webView.window else {
-            replyHandler(nil, "La finestra di accesso non è disponibile.")
-            return
-        }
-        loginPresented = true
-        Task {
-            let savedEmail = await myfxbook.savedEmail()
-            await MainActor.run {
-                let alert = NSAlert()
-                alert.messageText = "Collega Myfxbook"
-                alert.informativeText = "Le credenziali vengono inviate soltanto all’API ufficiale Myfxbook e salvate nel Portachiavi del Mac. Non sono accessibili alla dashboard web."
-                alert.alertStyle = .informational
-                alert.addButton(withTitle: "Collega")
-                alert.addButton(withTitle: "Annulla")
-
-                let email = NSTextField(string: savedEmail)
-                email.placeholderString = "Email Myfxbook"
-                email.maximumNumberOfLines = 1
-                let password = NSSecureTextField()
-                password.placeholderString = "Password Myfxbook"
-                password.maximumNumberOfLines = 1
-                let fields = NSStackView(views: [email, password])
-                fields.orientation = .vertical
-                fields.spacing = 10
-                fields.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 4, right: 0)
-                fields.frame = NSRect(x: 0, y: 0, width: 360, height: 66)
-                alert.accessoryView = fields
-                alert.window.initialFirstResponder = savedEmail.isEmpty ? email : password
-
-                alert.beginSheetModal(for: window) { response in
-                    self.loginPresented = false
-                    guard response == .alertFirstButtonReturn else {
-                        self.replyFromMyfxbook(replyHandler) { try await self.myfxbook.status(cancelled: true) }
-                        return
-                    }
-                    let enteredEmail = email.stringValue
-                    let enteredPassword = password.stringValue
-                    password.stringValue = ""
-                    self.replyFromMyfxbook(replyHandler) {
-                        try await self.myfxbook.signIn(email: enteredEmail, password: enteredPassword)
-                    }
+            } catch let error as BlueSpherixError {
+                switch error {
+                case .api:
+                    replyHandler(nil, "Myfxbook non ha completato la richiesta. Riprova tra poco.")
+                default:
+                    replyHandler(nil, error.localizedDescription)
                 }
+            } catch {
+                replyHandler(nil, "Connessione a Myfxbook non disponibile. Riprova tra poco.")
             }
         }
     }
@@ -277,7 +245,7 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
         Task {
             do {
                 _ = try await view.callAsyncJavaScript(Self.smokeScript, contentWorld: .page)
-                print("BlueSpherix: WebKit, temi, dati, navigazione e archivio locale verificati.")
+                print("BlueSpherix: accesso Myfxbook, WebKit, temi, navigazione e archivio locale verificati.")
                 exit(EXIT_SUCCESS)
             } catch {
                 fail(error.localizedDescription)
@@ -304,7 +272,7 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
       window.blueSpherixDesktop = Object.freeze({
         myfxbook: Object.freeze({
           status: () => decode({ action: 'myfxbookStatus' }),
-          signIn: () => decode({ action: 'myfxbookSignIn' }),
+          signIn: (email, password) => decode({ action: 'myfxbookSignIn', email, password }),
           sync: () => decode({ action: 'myfxbookSync' }),
           signOut: () => decode({ action: 'myfxbookSignOut' })
         })
@@ -339,7 +307,24 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     assert(isSecureContext && typeof crypto.randomUUID === 'function', 'Secure context unavailable');
     assert(typeof blueSpherixDesktop?.myfxbook?.status === 'function', 'Myfxbook bridge unavailable');
     const myfxbook = await blueSpherixDesktop.myfxbook.status();
-    assert(myfxbook.available === true && Array.isArray(myfxbook.snapshots), 'Invalid Myfxbook bridge state');
+    assert(myfxbook.available && !myfxbook.signedIn && myfxbook.snapshots.length === 0, 'Expected a fresh signed-out session');
+    await wait(() => document.querySelector('.myfxbook-login-form button:enabled'), 'Myfxbook form unavailable');
+    const form = document.querySelector('.myfxbook-login-form');
+    const email = document.getElementById('myfxbook-email');
+    const password = document.getElementById('myfxbook-password');
+    assert(email.type === 'email' && password.type === 'password', 'Missing login fields');
+    email.value = 'smoke+mac@example.invalid';
+    password.value = 'example-wrong';
+    assert([...new FormData(form)].length === 0, 'Login fields must not be sent in a web form');
+    form.requestSubmit();
+    await wait(() => document.querySelector('.myfxbook-login-error')?.textContent.includes('rifiutato'), 'Rejected login error missing');
+    assert(password.value === '' && !(await blueSpherixDesktop.myfxbook.status()).signedIn, 'Rejected login changed session state');
+    password.value = 'example+&?';
+    form.requestSubmit();
+    await wait(() => !document.querySelector('.myfxbook-login-form'), 'Valid login did not open the dashboard');
+    const connected = await blueSpherixDesktop.myfxbook.status();
+    assert(connected.signedIn && connected.snapshots[0]?.account === 'Conto Myfxbook 1', 'Myfxbook account missing');
+    assert(!JSON.stringify(connected).includes(email.value) && !JSON.stringify(connected).includes('smoke-session'), 'Credentials leaked in bridge response');
     assert(typeof showOpenFilePicker === 'function', 'MT5 file picker unavailable');
     assert(!!document.createElement('canvas').getContext('webgl2'), 'WebGL 2 unavailable');
     const ledger = await (await fetch('./api/v1/demo/accounts.json')).json();
@@ -353,9 +338,48 @@ private final class Dashboard: NSObject, ObservableObject, WKNavigationDelegate,
     await new Promise((resolve, reject) => { stored.onsuccess = resolve; stored.onerror = reject; });
     stored.result.close();
     location.hash = 'portfolio';
-    await wait(() => document.querySelector('.portfolio-view .account-card'), 'Portfolio unavailable');
+    await wait(() => document.querySelector('.portfolio-view .account-card')?.textContent.includes('Conto Myfxbook 1'), 'Myfxbook portfolio unavailable');
+    location.hash = 'mt5';
+    await wait(() => document.getElementById('myfxbook-connect'), 'Myfxbook settings unavailable');
+    document.getElementById('myfxbook-connect').parentElement.querySelector('button').click();
+    await wait(() => document.querySelector('.myfxbook-login-form'), 'Sign-out did not show the login page');
+    assert(!(await blueSpherixDesktop.myfxbook.status()).signedIn, 'Sign-out retained the session');
     return true;
     """
+}
+
+// This protocol is installed only by --smoke-test and never connects to Myfxbook.
+private final class MyfxbookSmokeProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "www.myfxbook.com",
+              let query = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let body: String
+        if url.lastPathComponent == "login.json" {
+            let email = query.queryItems?.first(where: { $0.name == "email" })?.value
+            let password = query.queryItems?.first(where: { $0.name == "password" })?.value
+            let encodedPlus = query.percentEncodedQuery?.contains("%2B") == true
+            body = email == "smoke+mac@example.invalid" && password == "example+&?" && encodedPlus
+                ? #"{"error":false,"session":"smoke-session"}"#
+                : #"{"error":true,"message":"Invalid credentials"}"#
+        } else if query.queryItems?.first(where: { $0.name == "session" })?.value != "smoke-session" {
+            body = #"{"error":true,"message":"Invalid session"}"#
+        } else if url.lastPathComponent == "get-my-accounts.json" {
+            body = #"{"error":false,"accounts":[{"id":42,"currency":"USD","balance":1200,"equity":1200}]}"#
+        } else {
+            body = #"{"error":false}"#
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
 }
 
 @MainActor

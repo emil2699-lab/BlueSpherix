@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createLocalStore } from "./local-store";
-import { desktopBridge, type DesktopMyfxbookState } from "./desktop-bridge";
+import { desktopBridge, type DesktopBridge, type DesktopMyfxbookState } from "./desktop-bridge";
 import { MAX_MT5_SNAPSHOT, mt5AccountKey, readMt5Snapshot, type Mt5Snapshot } from "./mt5-snapshot";
 
 const snapshotUrl = "http://127.0.0.1:8765/api/mt5/snapshot";
@@ -45,20 +45,6 @@ async function archive<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore,
 const loadAccounts = () => archive<Mt5Snapshot[]>("readonly", (store, done) => {
   const request = store.getAll();
   request.onsuccess = () => done(request.result);
-});
-
-const pruneArchivedMyfxbook = (currentIDs: ReadonlySet<string>) => archive<void>("readwrite", (store, done) => {
-  const request = store.openCursor();
-  request.onsuccess = () => {
-    const cursor = request.result;
-    if (!cursor) {
-      done();
-      return;
-    }
-    const value = cursor.value as Partial<Mt5Snapshot> | null;
-    if (value?.provider === "myfxbook" && !currentIDs.has(String(cursor.primaryKey))) cursor.delete();
-    cursor.continue();
-  };
 });
 
 function keepLatest(snapshot: Mt5Snapshot, signal?: AbortSignal) {
@@ -113,6 +99,7 @@ type MyfxbookConnection = {
   error: string;
   syncedAt: string | null;
 };
+type MyfxbookRequest = (bridge: NonNullable<DesktopBridge["myfxbook"]>) => Promise<DesktopMyfxbookState>;
 const off: Sync = { state: "off", account: "", message: "" };
 const myfxbookOff: MyfxbookConnection = { available: false, signedIn: false, busy: false, error: "", syncedAt: null };
 
@@ -138,9 +125,11 @@ export function useMt5Accounts() {
 
   useEffect(() => {
     let active = true;
+    const nativeMyfxbook = Boolean(desktopBridge()?.myfxbook);
     void loadAccounts().then(items => {
       if (active) setAccounts(current => {
-        const merged = new Map(items.map(item => [mt5AccountKey(item), item]));
+        const archived = nativeMyfxbook ? items.filter(item => item.provider !== "myfxbook") : items;
+        const merged = new Map(archived.map(item => [mt5AccountKey(item), item]));
         for (const item of current) {
           const key = mt5AccountKey(item);
           const stored = merged.get(key);
@@ -177,88 +166,65 @@ export function useMt5Accounts() {
     });
   }, []);
 
-  const applyMyfxbookState = useCallback(async (state: DesktopMyfxbookState, chooseFirst = false) => {
+  const applyMyfxbookState = useCallback((state: DesktopMyfxbookState, chooseFirst: boolean) => {
     const snapshots = state.snapshots.map(snapshot => readMt5Snapshot(JSON.stringify(snapshot)));
+    if (snapshots.some(snapshot => snapshot.provider !== "myfxbook")) {
+      throw Error("Il bridge Myfxbook ha restituito una sorgente non valida.");
+    }
     const currentIDs = new Set(snapshots.map(mt5AccountKey));
-    for (const snapshot of snapshots) {
-      if (snapshot.provider !== "myfxbook") throw Error("Il bridge Myfxbook ha restituito una sorgente non valida.");
-      await save(snapshot);
-    }
-    try {
-      await pruneArchivedMyfxbook(currentIDs);
-    } catch {
-      setArchiveError("Pulizia dei conti Myfxbook non più disponibili non riuscita.");
-    }
-    setAccounts(current => current.filter(account => account.provider !== "myfxbook" || currentIDs.has(mt5AccountKey(account))));
+    setAccounts(current => [...current.filter(account => account.provider !== "myfxbook"), ...snapshots]);
     if (snapshots[0] && (chooseFirst || !currentIDs.has(selectedAccountKey.current))) {
       select(mt5AccountKey(snapshots[0]));
     }
-    setMyfxbook({ available: true, signedIn: state.signedIn, busy: false, error: "", syncedAt: state.syncedAt });
+    setMyfxbook({ available: true, signedIn: state.signedIn, busy: false, error: "", syncedAt: state.syncedAt ?? null });
     if (state.signedIn && snapshots.length) {
       setSync(current => current.state === "live" && current.account === mt5AccountKey(snapshots[0]) ? current : {
         state: "live", account: mt5AccountKey(snapshots[0]), message: "",
       });
     }
-  }, [save, select]);
+  }, [select]);
 
-  async function runMyfxbook(action: "status" | "signIn" | "sync", chooseFirst = false) {
+  const runMyfxbook = useCallback(async (request: MyfxbookRequest, chooseFirst = false) => {
     const bridge = desktopBridge()?.myfxbook;
     if (!bridge || myfxbookInFlight.current) return;
     myfxbookInFlight.current = true;
     setMyfxbook(current => ({ ...current, available: true, busy: true, error: "" }));
     try {
-      const state = await bridge[action]();
-      await applyMyfxbookState(state, chooseFirst && !state.cancelled);
+      const state = await request(bridge);
+      applyMyfxbookState(state, chooseFirst);
+      return state;
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Sincronizzazione Myfxbook non disponibile.";
       setMyfxbook(current => ({ ...current, available: true, busy: false, error: message }));
     } finally {
       myfxbookInFlight.current = false;
     }
-  }
+  }, [applyMyfxbookState]);
 
   useEffect(() => {
     const bridge = desktopBridge()?.myfxbook;
     if (!bridge) return;
     let active = true;
-    let signedIn = false;
-    let checking = false;
+    void bridge.status().then(state => {
+      if (active) applyMyfxbookState(state, false);
+    }).catch(() => {
+      if (active) setMyfxbook({ ...myfxbookOff, available: true, error: "Stato della sessione Myfxbook non disponibile." });
+    });
+    return () => { active = false; };
+  }, [applyMyfxbookState]);
 
-    const update = async (refresh: boolean) => {
-      if (!active || checking || document.hidden) return;
-      checking = true;
-      setMyfxbook(current => ({ ...current, available: true, busy: true, error: "" }));
-      try {
-        let state = await (refresh && signedIn ? bridge.sync() : bridge.status());
-        if (!active) return;
-        signedIn = state.signedIn;
-        if (!refresh && signedIn) {
-          state = await bridge.sync();
-          if (!active) return;
-          signedIn = state.signedIn;
-        }
-        await applyMyfxbookState(state);
-      } catch (reason) {
-        if (!active) return;
-        const message = reason instanceof Error ? reason.message : "Sincronizzazione Myfxbook non disponibile.";
-        setMyfxbook(current => ({ ...current, available: true, busy: false, error: message }));
-      } finally {
-        checking = false;
-      }
-    };
-
-    const refreshWhenVisible = () => { if (document.visibilityState === "visible") void update(true); };
-    void update(false);
-    const timer = window.setInterval(() => void update(true), 15 * 60 * 1000);
+  useEffect(() => {
+    if (!myfxbook.signedIn) return;
+    const refreshWhenVisible = () => { if (!document.hidden) void runMyfxbook(bridge => bridge.sync()); };
+    const timer = window.setInterval(refreshWhenVisible, 15 * 60 * 1000);
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
-      active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [applyMyfxbookState]);
+  }, [myfxbook.signedIn, runMyfxbook]);
 
   useEffect(() => {
     if (!session) return;
@@ -404,35 +370,18 @@ export function useMt5Accounts() {
   }
 
   async function signOutMyfxbook() {
-    const bridge = desktopBridge()?.myfxbook;
-    if (!bridge || myfxbookInFlight.current) return;
-    myfxbookInFlight.current = true;
-    setMyfxbook(current => ({ ...current, busy: true, error: "" }));
-    try {
-      const state = await bridge.signOut();
-      try {
-        await pruneArchivedMyfxbook(new Set());
-      } catch {
-        setArchiveError("Pulizia dell’archivio locale non riuscita.");
-      }
-      setAccounts(current => current.filter(account => account.provider !== "myfxbook"));
-      if (active?.provider === "myfxbook") select("");
-      setMyfxbook({ available: true, signedIn: state.signedIn, busy: false, error: "", syncedAt: state.syncedAt });
-      setSync(off);
-    } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "Disconnessione Myfxbook non disponibile.";
-      setMyfxbook(current => ({ ...current, busy: false, error: message }));
-    } finally {
-      myfxbookInFlight.current = false;
-    }
+    const state = await runMyfxbook(bridge => bridge.signOut());
+    if (!state || state.signedIn) return;
+    if (active?.provider === "myfxbook") select("");
+    setSync(current => accounts.some(account => account.provider === "myfxbook" && mt5AccountKey(account) === current.account) ? off : current);
   }
 
   return {
     accounts, active, ready, busy, sync, myfxbook, error: error || archiveError || selectionError,
     select, remove, disconnect, importFile, followFile,
     connect: (token: string) => start({ type: "bridge", token }),
-    signInMyfxbook: () => runMyfxbook("signIn", true),
-    syncMyfxbook: () => runMyfxbook("sync"),
+    signInMyfxbook: (email: string, password: string) => runMyfxbook(bridge => bridge.signIn(email, password), true),
+    syncMyfxbook: () => runMyfxbook(bridge => bridge.sync()),
     signOutMyfxbook,
   };
 }
